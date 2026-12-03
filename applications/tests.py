@@ -1,18 +1,23 @@
 from datetime import timedelta
+from io import StringIO
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from django.conf import settings
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.contrib.messages.storage.fallback import FallbackStorage
+from django.core import mail
 from django.core.management import call_command
-from django.test import RequestFactory
+from django.core.management.base import CommandError
+from django.test import RequestFactory, override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from applications.admin import ApplicationAdmin
 from applications.models import Application, ApplicationStatusHistory, Course
+from applications.services.mail_service import send_due_contact_reminders
 
 User = get_user_model()
 
@@ -341,3 +346,211 @@ class EducationApplyAPITestCase(APITestCase):
         prev_count = ApplicationStatusHistory.objects.count()
         model_admin.mark_completed(request, qs)
         self.assertEqual(ApplicationStatusHistory.objects.count(), prev_count)
+
+    def test_create_application_sends_confirmation_multipart_email(self):
+        mail.outbox.clear()
+        response = self.client.post(self.applications_url, self._create_payload(), format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(mail.outbox), 1)
+
+        sent_mail = mail.outbox[0]
+        self.assertEqual(sent_mail.to, ["hong.gildong@example.com"])
+        self.assertIn(response.data["receipt_number"], sent_mail.subject)
+        self.assertTrue(len(sent_mail.alternatives) >= 1)
+        html_body, mimetype = sent_mail.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        self.assertIn(response.data["receipt_number"], html_body)
+        self.assertIn(self.course.title, html_body)
+
+    def test_create_application_succeeds_even_if_confirmation_mail_fails(self):
+        with patch(
+            "applications.services.mail_service.EmailMultiAlternatives.send",
+            side_effect=RuntimeError("SMTP down"),
+        ):
+            response = self.client.post(
+                self.applications_url,
+                self._create_payload(email="mailfail@example.com"),
+                format="json",
+            )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(
+            Application.objects.filter(email="mailfail@example.com").exists()
+        )
+
+    def test_send_contact_reminders_command_idempotency_and_date_option(self):
+        target_app = Application.objects.create(
+            course=self.course,
+            applicant_name="오늘대상자",
+            email="due.today@example.com",
+            address="서울시 강남구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_RECEIVED,
+            is_reminder_sent=False,
+        )
+        canceled_app = Application.objects.create(
+            course=self.course,
+            applicant_name="취소신청자",
+            email="canceled.today@example.com",
+            address="서울시 서초구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_CANCELED,
+            is_reminder_sent=False,
+        )
+        tomorrow_app = Application.objects.create(
+            course=self.course,
+            applicant_name="내일대상자",
+            email="due.tomorrow@example.com",
+            address="서울시 송파구",
+            preferred_contact_date=self.today + timedelta(days=1),
+            status=Application.STATUS_RECEIVED,
+            is_reminder_sent=False,
+        )
+
+        mail.outbox.clear()
+        out1 = StringIO()
+        call_command("send_contact_reminders", stdout=out1)
+        self.assertIn("sent_count=1", out1.getvalue())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["due.today@example.com"])
+        self.assertTrue(len(mail.outbox[0].alternatives) >= 1)
+
+        target_app.refresh_from_db()
+        canceled_app.refresh_from_db()
+        tomorrow_app.refresh_from_db()
+        self.assertTrue(target_app.is_reminder_sent)
+        self.assertIsNotNone(target_app.reminder_sent_at)
+        self.assertFalse(canceled_app.is_reminder_sent)
+        self.assertFalse(tomorrow_app.is_reminder_sent)
+
+        # 2회차 실행 시 중복 발송 없음 (멱등성)
+        out2 = StringIO()
+        call_command("send_contact_reminders", stdout=out2)
+        self.assertIn("sent_count=0", out2.getvalue())
+        self.assertEqual(len(mail.outbox), 1)
+
+        # --date 옵션 검증 및 잘못된 날짜 형식 CommandError 검증
+        tomorrow_str = (self.today + timedelta(days=1)).isoformat()
+        out3 = StringIO()
+        call_command("send_contact_reminders", date=tomorrow_str, stdout=out3)
+        self.assertIn("sent_count=1", out3.getvalue())
+        self.assertEqual(len(mail.outbox), 2)
+
+        with self.assertRaises(CommandError):
+            call_command("send_contact_reminders", date="2026/99/99")
+
+    def test_admin_send_reminders_api(self):
+        Application.objects.create(
+            course=self.course,
+            applicant_name="API리마인드",
+            email="api.reminder@example.com",
+            address="서울시 마포구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_RECEIVED,
+            is_reminder_sent=False,
+        )
+
+        unauth_resp = self.client.post("/api/v1/applications/send-reminders/")
+        self.assertEqual(unauth_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.admin_user)
+        mail.outbox.clear()
+        resp = self.client.post("/api/v1/applications/send-reminders/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data, {"sent_count": 1, "failed_count": 0})
+        self.assertEqual(len(mail.outbox), 1)
+
+        # 즉시 재호출 시 0건
+        resp2 = self.client.post("/api/v1/applications/send-reminders/")
+        self.assertEqual(resp2.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp2.data, {"sent_count": 0, "failed_count": 0})
+
+    def test_admin_export_csv_with_bom_and_filters(self):
+        Application.objects.create(
+            course=self.course,
+            applicant_name="김씨에스브이",
+            email="csv1@example.com",
+            address="서울시 강남구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_RECEIVED,
+        )
+        Application.objects.create(
+            course=self.course,
+            applicant_name="이완료",
+            email="csv2@example.com",
+            address="서울시 송파구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_COMPLETED,
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        resp = self.client.get("/api/v1/applications/export-csv/?status=COMPLETED")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(resp["Content-Type"].startswith("text/csv"))
+        expected_filename = f'applications_{self.today.strftime("%Y%m%d")}.csv'
+        self.assertIn(expected_filename, resp["Content-Disposition"])
+
+        decoded = resp.content.decode("utf-8")
+        self.assertTrue(decoded.startswith("\ufeff"))
+        self.assertIn("접수번호,신청일시,교육명", decoded)
+        self.assertIn("이완료", decoded)
+        self.assertNotIn("김씨에스브이", decoded)
+
+    @override_settings(
+        GOOGLE_SHEET_ID="",
+        GOOGLE_SERVICE_ACCOUNT_FILE="",
+        GOOGLE_SERVICE_ACCOUNT_JSON="",
+    )
+    def test_admin_export_sheets_returns_400_when_unconfigured(self):
+        self.client.force_authenticate(user=self.admin_user)
+        resp = self.client.post("/api/v1/applications/export-sheets/")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Google Sheets 인증 키가 설정되지 않았습니다", resp.data["detail"])
+
+    @override_settings(
+        GOOGLE_SHEET_ID="test-sheet-id",
+        GOOGLE_SERVICE_ACCOUNT_FILE="",
+        GOOGLE_SERVICE_ACCOUNT_JSON='{"type": "service_account", "project_id": "demo"}',
+    )
+    def test_admin_export_sheets_success_with_mocked_gspread(self):
+        Application.objects.create(
+            course=self.course,
+            applicant_name="박시트",
+            email="sheet@example.com",
+            address="서울시 용산구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_RECEIVED,
+        )
+
+        mock_worksheet = MagicMock()
+        mock_spreadsheet = MagicMock()
+        mock_spreadsheet.sheet1 = mock_worksheet
+        mock_spreadsheet.url = "https://docs.google.com/spreadsheets/d/test-sheet-id"
+        mock_client = MagicMock()
+        mock_client.open_by_key.return_value = mock_spreadsheet
+
+        self.client.force_authenticate(user=self.admin_user)
+        with (
+            patch(
+                "applications.services.sheets_service.Credentials.from_service_account_info",
+                return_value=MagicMock(),
+            ),
+            patch(
+                "applications.services.sheets_service.gspread.authorize",
+                return_value=mock_client,
+            ),
+        ):
+            resp = self.client.post("/api/v1/applications/export-sheets/")
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["exported_count"], 1)
+        self.assertEqual(
+            resp.data["spreadsheet_url"],
+            "https://docs.google.com/spreadsheets/d/test-sheet-id",
+        )
+        mock_worksheet.clear.assert_called_once()
+        mock_worksheet.update.assert_called_once()
+        _, kwargs = mock_worksheet.update.call_args
+        self.assertEqual(kwargs["range_name"], "A1")
+        self.assertEqual(len(kwargs["values"]), 2)
+        self.assertEqual(kwargs["values"][0][0], "접수번호")
+        self.assertEqual(kwargs["values"][1][3], "박시트")

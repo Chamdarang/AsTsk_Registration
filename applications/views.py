@@ -1,8 +1,11 @@
+import csv
+import io
 import logging
 
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -23,6 +26,17 @@ from .serializers import (
     ApplicationLookupSerializer,
     ApplicationUpdateSerializer,
     CourseSerializer,
+)
+from .services.mail_service import (
+    send_application_confirmation,
+    send_due_contact_reminders,
+)
+from .services.sheets_service import (
+    EXPORT_HEADERS,
+    GoogleSheetsAPIError,
+    GoogleSheetsConfigError,
+    export_applications_to_sheets,
+    format_application_export_row,
 )
 
 logger = logging.getLogger("applications")
@@ -138,7 +152,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        if self.action == "list":
+        if self.action in ("list", "export_csv", "export_sheets"):
             status_param = self.request.query_params.get("status", "").strip()
             search_param = self.request.query_params.get("search", "").strip()
             if status_param:
@@ -165,31 +179,36 @@ class ApplicationViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
 
-    def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            with transaction.atomic():
-                instance = serializer.save()
-                ApplicationStatusHistory.objects.create(
-                    application=instance,
-                    previous_status="",
-                    new_status=instance.status,
-                    changed_by=None,
-                    note="신규 신청 접수",
-                )
-        except IntegrityError:
-            return Response(
-                {"detail": "이미 해당 교육 과정에 신청된 이메일입니다."},
-                status=status.HTTP_400_BAD_REQUEST,
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            instance = serializer.save()
+            ApplicationStatusHistory.objects.create(
+                application=instance,
+                previous_status="",
+                new_status=instance.status,
+                changed_by=None,
+                note="신규 신청 접수",
             )
-
         logger.info(
             "[APP_CREATED] receipt=%s course_id=%s email=%s",
             instance.receipt_number,
             instance.course_id,
             instance.email,
         )
+        send_application_confirmation(instance)
+        return instance
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            self.perform_create(serializer)
+        except IntegrityError:
+            return Response(
+                {"detail": "이미 해당 교육 과정에 신청된 이메일입니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
@@ -260,5 +279,119 @@ class ApplicationViewSet(viewsets.ModelViewSet):
 
         return Response(
             ApplicationLookupResponseSerializer(application).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: {
+                "type": "object",
+                "properties": {
+                    "sent_count": {"type": "integer", "example": 2},
+                    "failed_count": {"type": "integer", "example": 0},
+                },
+            }
+        },
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="send-reminders",
+        permission_classes=[IsAdminUser],
+    )
+    def send_reminders(self, request):
+        result = send_due_contact_reminders()
+        return Response(result, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(name="status", description="신청 상태 필터", required=False, type=str),
+            OpenApiParameter(
+                name="search",
+                description="신청자명/이메일/접수번호 검색",
+                required=False,
+                type=str,
+            ),
+        ],
+        responses={200: {"type": "string", "format": "binary"}},
+    )
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="export-csv",
+        permission_classes=[IsAdminUser],
+    )
+    def export_csv(self, request):
+        queryset = self.get_queryset()
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(EXPORT_HEADERS)
+        for app in queryset:
+            writer.writerow(format_application_export_row(app))
+
+        today_str = timezone.localdate().strftime("%Y%m%d")
+        csv_bytes = buffer.getvalue().encode("utf-8-sig")
+        response = HttpResponse(csv_bytes, content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="applications_{today_str}.csv"'
+        return response
+
+    @extend_schema(
+        request=None,
+        parameters=[
+            OpenApiParameter(name="status", description="신청 상태 필터", required=False, type=str),
+            OpenApiParameter(
+                name="search",
+                description="신청자명/이메일/접수번호 검색",
+                required=False,
+                type=str,
+            ),
+        ],
+        responses={
+            200: {
+                "type": "object",
+                "properties": {
+                    "spreadsheet_url": {"type": "string"},
+                    "exported_count": {"type": "integer"},
+                    "message": {"type": "string"},
+                },
+            },
+            400: {
+                "type": "object",
+                "properties": {"detail": {"type": "string"}},
+            },
+            502: {
+                "type": "object",
+                "properties": {"detail": {"type": "string"}},
+            },
+        },
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="export-sheets",
+        permission_classes=[IsAdminUser],
+    )
+    def export_sheets(self, request):
+        queryset = self.get_queryset()
+        try:
+            result = export_applications_to_sheets(queryset)
+        except GoogleSheetsConfigError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except GoogleSheetsAPIError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response(
+            {
+                "spreadsheet_url": result["spreadsheet_url"],
+                "exported_count": result["exported_count"],
+                "message": f"Google Sheets로 {result['exported_count']}건을 내보냈습니다.",
+            },
             status=status.HTTP_200_OK,
         )

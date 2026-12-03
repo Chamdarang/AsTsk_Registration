@@ -317,7 +317,7 @@
         });
       }
 
-      function showToast(message, type) {
+      function showToast(message, type, options) {
         const container = document.getElementById("toast-container");
         const toast = document.createElement("div");
         const colorClass =
@@ -327,13 +327,30 @@
             ? "bg-amber-600 text-white"
             : "bg-slate-900 text-white";
         toast.className =
-          "pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition " +
+          "pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition flex items-center justify-between gap-3 " +
           colorClass;
-        toast.textContent = message;
+
+        const textSpan = document.createElement("span");
+        textSpan.textContent = message;
+        toast.appendChild(textSpan);
+
+        const opts = options || {};
+        if (opts.linkUrl) {
+          const link = document.createElement("a");
+          link.href = opts.linkUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.className =
+            "shrink-0 underline font-bold text-blue-200 hover:text-white whitespace-nowrap";
+          link.textContent = opts.linkText || "새 탭으로 열기";
+          toast.appendChild(link);
+        }
+
         container.appendChild(toast);
+        const duration = opts.linkUrl ? 6000 : 3500;
         setTimeout(function () {
           toast.remove();
-        }, 3500);
+        }, duration);
       }
 
       const filterStatusEl = document.getElementById("filter-status");
@@ -751,14 +768,17 @@
           }
 
           if (resp.ok) {
-            showToast(
-              data.message || "오늘 연락 대상 안내 메일 발송을 완료했습니다.",
-              "success"
-            );
+            const sent = Number.isInteger(data.sent_count) ? data.sent_count : 0;
+            const failed = Number.isInteger(data.failed_count) ? data.failed_count : 0;
+            const msg =
+              sent === 0 && failed === 0
+                ? "오늘 발송할 미발송 연락 대상이 없습니다."
+                : "리마인드 메일 발송 완료 (발송 " + sent + "건, 실패 " + failed + "건)";
+            showToast(msg, failed > 0 ? "warning" : "success");
             await Promise.all([loadApplications(), refreshSummaryStats()]);
           } else {
             showToast(
-              data.detail || "리마인드 메일 발송 기능이 아직 준비되지 않았거나 오류가 발생했습니다.",
+              data.detail || "리마인드 메일 발송 중 오류가 발생했습니다.",
               "error"
             );
           }
@@ -770,10 +790,11 @@
       });
 
       btnExportCsv.addEventListener("click", async function () {
+        btnExportCsv.disabled = true;
         try {
           const resp = await fetch("/api/v1/applications/export-csv/" + getFilterQueryString());
           if (!resp.ok) {
-            let errMsg = "CSV 다운로드 기능이 아직 준비되지 않았거나 오류가 발생했습니다.";
+            let errMsg = "CSV 다운로드 중 오류가 발생했습니다.";
             try {
               const data = await resp.json();
               if (data.detail) errMsg = data.detail;
@@ -797,6 +818,8 @@
           showToast("CSV 파일을 다운로드했습니다.", "success");
         } catch (err) {
           showToast("CSV 다운로드 중 네트워크 오류가 발생했습니다.", "error");
+        } finally {
+          btnExportCsv.disabled = false;
         }
       });
 
@@ -823,12 +846,15 @@
           if (resp.ok) {
             showToast(
               data.message || "Google Sheets 내보내기가 완료되었습니다.",
-              "success"
+              "success",
+              data.spreadsheet_url
+                ? { linkUrl: data.spreadsheet_url, linkText: "시트 열기 ↗" }
+                : null
             );
           } else {
             showToast(
-              data.detail || "Google Sheets 내보내기 기능이 아직 준비되지 않았거나 오류가 발생했습니다.",
-              "error"
+              data.detail || "Google Sheets 내보내기 중 오류가 발생했습니다.",
+              resp.status === 400 ? "warning" : "error"
             );
           }
         } catch (err) {
