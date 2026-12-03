@@ -1,7 +1,11 @@
 __pycache__/
 *.py[cod]
+*.pyc
 *$py.class
 .env
+db.sqlite3
+*credentials*.json
+*.log
 staticfiles/
 .venv/
 venv/
