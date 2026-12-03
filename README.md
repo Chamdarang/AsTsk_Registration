@@ -4,7 +4,7 @@
 
 교육 과정 소개부터 비동기 신청 접수, 접수번호 기반 내 신청 조회, 관리자 전용 대시보드, 희망 연락 가능일 기준 리마인드 메일 발송, CSV 및 Google Sheets 내보내기까지 교육 운영의 핵심 흐름(**교육 소개 → 신청 접수 → 신청 관리**)을 통합 구현한 웹 애플리케이션입니다.
 
-단순 CRUD 구현에 그치지 않고 실서비스 운영 환경에서 발생하는 데이터 정합성(중복 신청 차단, 취소 후 재신청, 동시 상태 변경 제어), 보안(권한 분리, CSRF, XSS, 수식 주입 방어), 장애 격리(메일 서버 장애 시 신청 트랜잭션 보호), 무키 로컬 검수 폴백(콘솔 메일 백엔드, CSV 다운로드)까지 고려해 설계했습니다.
+단순 CRUD 구현에 그치지 않고 실서비스 운영 환경에서 발생하는 데이터 정합성(중복 신청 차단, 취소 후 재신청, 동시 상태 변경 제어), 보안(권한 분리, CSRF, XSS, 수식 주입 방어), 장애 격리(메일 서버 장애 시 신청 트랜잭션 보호), 외부 API 키 없이 로컬에서 검수할 수 있는 폴백(콘솔 메일 백엔드, CSV 다운로드)까지 고려해 설계했습니다.
 
 ---
 
@@ -130,37 +130,29 @@ docker compose exec web python manage.py test -v 2
 
 ## 5. AWS 배포 아키텍처 구성 계획 (우대 과제)
 
-실서비스 운영 시 가용성, 보안, 배치 안정성을 확보하기 위한 AWS 아키텍처 구성안입니다.
+현재 Docker Compose 구성을 그대로 활용해 운영 부담을 줄이면서 안정적으로 서비스할 수 있는 AWS 배포 구성안입니다.
 
 ```mermaid
 flowchart LR
-    User["사용자 / 관리자 브라우저"] --> R53["Amazon Route 53 (DNS)"]
-    R53 --> CF["Amazon CloudFront"]
-    CF --> S3["Amazon S3 (정적 파일)"]
-    CF --> ALB["Application Load Balancer (/api/health/ 체크)"]
-
-    subgraph VPC["AWS VPC (Public / Private Subnets)"]
-        ALB --> App["ECS Fargate / EC2 Docker (Nginx + Gunicorn + Django)"]
-        App --> RDS["Amazon RDS for PostgreSQL 16 (Multi-AZ)"]
-        App --> SM["AWS Secrets Manager (DB/SMTP/Google 키)"]
-        EB["EventBridge Scheduler (매일 09:00 KST)"] --> Task["ECS RunTask (send_contact_reminders)"]
-        Task --> RDS
-        Task --> SES["Amazon SES (트랜잭션/리마인드 메일)"]
-        App --> SES
-        App --> CW["Amazon CloudWatch Logs & Alarms"]
-        Task --> CW
-    end
+    User["사용자 / 관리자 브라우저"] --> R53["Amazon Route 53 (도메인)"]
+    R53 --> EC2["Amazon EC2 (Docker: Nginx + Gunicorn + Django)"]
+    EC2 --> S3["Amazon S3 (정적 파일)"]
+    EC2 --> RDS["Amazon RDS for PostgreSQL 16"]
+    EC2 --> SMTP["SMTP 메일 서버 (확인·리마인드 메일)"]
+    Cron["스케줄러 (매일 09:00 KST)"] --> EC2
+    EC2 --> CW["Amazon CloudWatch (로그 모니터링)"]
 ```
 
-| AWS 서비스 | 선정 이유 및 운영 고려사항 |
+| 구성 요소 | 선정 이유 및 운영 고려사항 |
 | --- | --- |
-| **Route 53 + CloudFront + S3** | 커스텀 도메인 라우팅, HTTPS(ACM) 종단, 정적 자산(`collectstatic`) 엣지 캐싱으로 앱 서버 부하 분산 |
-| **ALB (`/api/health/`)** | 무중단 배포 및 장애 인스턴스 자동 격리, Private Subnet의 앱 컨테이너로만 트래픽 전달 |
-| **ECS Fargate (또는 EC2 Docker)** | 기존 `Dockerfile` 그대로 컨테이너 배포, Nginx + Gunicorn 워커 구성으로 동시 요청 처리 |
-| **RDS for PostgreSQL 16 (Multi-AZ)** | 조건부 유니크 제약·`select_for_update()` 호환성 유지, 자동 백업(PITR) 및 Multi-AZ 장애 조치 |
-| **EventBridge Scheduler + ECS RunTask** | 매일 09:00 KST에 `python manage.py send_contact_reminders` 단발성 배치 실행, `select_for_update()` 기반 중복 실행 안전 |
-| **Amazon SES** | 높은 메일 도달률 및 발송량/반송률 모니터링, 기존 SMTP 환경변수(`EMAIL_HOST*`)만으로 즉시 전환 가능 |
-| **Secrets Manager + CloudWatch** | `.env` 대신 암호화된 시크릿 주입, 보안 그룹 최소 권한 분리, `[APP_CREATED]`/`[REMINDER_SENT]` 로그 기반 지표·알람 구성 |
+| **Route 53** | 서비스 도메인 연결 및 DNS 관리 |
+| **EC2 (Docker)** | 기존 `Dockerfile` 기반 배포, Nginx(리버스 프록시 및 HTTPS) + Gunicorn + Django 구성으로 로컬과 동일한 실행 환경 유지 |
+| **S3** | 정적 파일(`collectstatic`) 분리 저장 및 관리 |
+| **RDS for PostgreSQL 16** | 조건부 유니크 제약·`select_for_update()` 호환성 유지, 자동 백업 및 보안 그룹으로 EC2에서만 DB 접근 허용 |
+| **스케줄러** | 매일 09:00 KST에 `python manage.py send_contact_reminders` 실행, 멱등성 로직으로 중복 실행 시에도 안전 |
+| **SMTP + CloudWatch** | 운영 환경변수(`.env` 권한 제한)로 SMTP 연동, `[APP_CREATED]`/`[REMINDER_SENT]` 로그를 CloudWatch로 수집해 장애 추적 |
+
+- **향후 확장 고려사항**: 트래픽 증가 및 고가용성이 필요해질 경우 앞단에 **ALB**(`/api/health/` 헬스체크 및 다중 EC2 부하 분산)와 **CloudFront**(정적 파일 캐싱) 도입을 고려합니다.
 
 ---
 
