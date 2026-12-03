@@ -2,7 +2,7 @@ import secrets
 import string
 
 from django.conf import settings
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -84,9 +84,25 @@ class Application(models.Model):
     def save(self, *args, **kwargs):
         if self.email:
             self.email = self.email.strip().lower()
-        if not self.receipt_number:
-            self.receipt_number = self.generate_receipt_number()
-        super().save(*args, **kwargs)
+
+        auto_generate = not self.receipt_number
+        max_retries = 5 if auto_generate else 1
+
+        for attempt in range(max_retries):
+            if auto_generate:
+                self.receipt_number = self.generate_receipt_number()
+            try:
+                with transaction.atomic():
+                    return super().save(*args, **kwargs)
+            except IntegrityError as exc:
+                if (
+                    auto_generate
+                    and "receipt_number" in str(exc)
+                    and attempt < max_retries - 1
+                ):
+                    self.receipt_number = ""
+                    continue
+                raise
 
     def __str__(self) -> str:
         return f"{self.receipt_number} - {self.applicant_name}"

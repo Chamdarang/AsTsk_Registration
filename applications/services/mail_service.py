@@ -76,7 +76,11 @@ def send_due_contact_reminders(target_date: date | None = None) -> dict[str, int
                     .select_related("course")
                     .get(pk=app_id)
                 )
-                if app.is_reminder_sent or app.status == Application.STATUS_CANCELED:
+                if (
+                    app.is_reminder_sent
+                    or app.status == Application.STATUS_CANCELED
+                    or app.preferred_contact_date != effective_date
+                ):
                     continue
 
                 subject = f"[교육 상담 연락 안내] {app.course.title} ({app.receipt_number})"

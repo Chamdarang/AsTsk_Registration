@@ -15,9 +15,9 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from applications.admin import ApplicationAdmin
+from applications.admin import ApplicationAdmin, ApplicationStatusHistoryAdmin
 from applications.models import Application, ApplicationStatusHistory, Course
-from applications.services.mail_service import send_due_contact_reminders
+from applications.services.sheets_service import sanitize_spreadsheet_value
 
 User = get_user_model()
 
@@ -522,6 +522,7 @@ class EducationApplyAPITestCase(APITestCase):
         )
 
         mock_worksheet = MagicMock()
+        mock_worksheet.get_all_values.return_value = [["h"], ["old1"], ["old2"], ["old3"]]
         mock_spreadsheet = MagicMock()
         mock_spreadsheet.sheet1 = mock_worksheet
         mock_spreadsheet.url = "https://docs.google.com/spreadsheets/d/test-sheet-id"
@@ -547,10 +548,68 @@ class EducationApplyAPITestCase(APITestCase):
             resp.data["spreadsheet_url"],
             "https://docs.google.com/spreadsheets/d/test-sheet-id",
         )
-        mock_worksheet.clear.assert_called_once()
+        mock_worksheet.clear.assert_not_called()
         mock_worksheet.update.assert_called_once()
+        mock_worksheet.batch_clear.assert_called_once_with(["A3:J4"])
         _, kwargs = mock_worksheet.update.call_args
         self.assertEqual(kwargs["range_name"], "A1")
         self.assertEqual(len(kwargs["values"]), 2)
         self.assertEqual(kwargs["values"][0][0], "접수번호")
         self.assertEqual(kwargs["values"][1][3], "박시트")
+
+    def test_export_csv_escapes_formula_injection_values(self):
+        Application.objects.create(
+            course=self.course,
+            applicant_name="=CMD|' /C calc'!A0",
+            email="formula@example.com",
+            address="+1+1 서울시 강남구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_RECEIVED,
+            admin_memo="@SUM(1,2)",
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        resp = self.client.get("/api/v1/applications/export-csv/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        decoded = resp.content.decode("utf-8")
+        self.assertIn("'=CMD|' /C calc'!A0", decoded)
+        self.assertIn("'+1+1 서울시 강남구", decoded)
+        self.assertIn("'@SUM(1,2)", decoded)
+
+        self.assertEqual(sanitize_spreadsheet_value("-100"), "'-100")
+        self.assertEqual(sanitize_spreadsheet_value("\tcmd"), "'\tcmd")
+        self.assertEqual(sanitize_spreadsheet_value("\rcmd"), "'\rcmd")
+        self.assertEqual(sanitize_spreadsheet_value("정상텍스트"), "정상텍스트")
+
+    def test_application_status_history_admin_is_immutable(self):
+        factory = RequestFactory()
+        request = factory.get("/admin/applications/applicationstatushistory/")
+        request.user = self.admin_user
+
+        history_admin = ApplicationStatusHistoryAdmin(ApplicationStatusHistory, AdminSite())
+        self.assertFalse(history_admin.has_add_permission(request))
+        self.assertFalse(history_admin.has_change_permission(request))
+        self.assertFalse(history_admin.has_delete_permission(request))
+
+    def test_receipt_number_collision_retries_on_save(self):
+        existing = Application.objects.create(
+            course=self.course,
+            applicant_name="기존신청자",
+            email="existing.receipt@example.com",
+            address="서울시 강남구",
+            preferred_contact_date=self.today,
+        )
+        fresh_receipt = f"APP-{self.today.strftime('%Y%m%d')}-ZZ99"
+        with patch.object(
+            Application,
+            "generate_receipt_number",
+            side_effect=[existing.receipt_number, fresh_receipt],
+        ):
+            new_app = Application.objects.create(
+                course=self.course,
+                applicant_name="재시도신청자",
+                email="retry.receipt@example.com",
+                address="서울시 서초구",
+                preferred_contact_date=self.today,
+            )
+        self.assertEqual(new_app.receipt_number, fresh_receipt)

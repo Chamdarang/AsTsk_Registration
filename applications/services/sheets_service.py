@@ -30,6 +30,8 @@ GOOGLE_SHEETS_SCOPES = [
     "https://www.googleapis.com/auth/drive",
 ]
 
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
 MISSING_CONFIG_MESSAGE = (
     "Google Sheets 인증 키가 설정되지 않았습니다. .env 설정 또는 CSV 다운로드를 이용해주세요."
 )
@@ -43,9 +45,17 @@ class GoogleSheetsAPIError(Exception):
     """외부 Google Sheets API 호출 중 오류가 발생한 경우 발생하는 예외."""
 
 
+def sanitize_spreadsheet_value(value: object) -> str:
+    """CSV/Google Sheets 수식 주입(Formula Injection)을 방지하기 위해 위험 접두사를 이스케이프한다."""
+    text = "" if value is None else str(value)
+    if text and text[0] in FORMULA_PREFIXES:
+        return f"'{text}"
+    return text
+
+
 def format_application_export_row(app: Application) -> list[str]:
     created_kst = timezone.localtime(app.created_at).strftime("%Y-%m-%d %H:%M:%S")
-    return [
+    raw_row = [
         app.receipt_number,
         created_kst,
         app.course.title,
@@ -57,6 +67,7 @@ def format_application_export_row(app: Application) -> list[str]:
         "발송완료" if app.is_reminder_sent else "미발송",
         app.admin_memo or "",
     ]
+    return [sanitize_spreadsheet_value(cell) for cell in raw_row]
 
 
 def _load_google_credentials() -> Credentials:
@@ -105,8 +116,12 @@ def export_applications_to_sheets(applications: Iterable[Application]) -> dict[s
         client = gspread.authorize(credentials)
         spreadsheet = client.open_by_key(sheet_id)
         worksheet = spreadsheet.sheet1
-        worksheet.clear()
+        prev_row_count = len(worksheet.get_all_values())
         worksheet.update(values=rows, range_name="A1")
+        if prev_row_count > len(rows):
+            start_clear_row = len(rows) + 1
+            end_col = gspread.utils.rowcol_to_a1(1, len(EXPORT_HEADERS)).rstrip("1")
+            worksheet.batch_clear([f"A{start_clear_row}:{end_col}{prev_row_count}"])
         spreadsheet_url = spreadsheet.url or f"https://docs.google.com/spreadsheets/d/{sheet_id}"
     except Exception as exc:
         logger.exception("[SHEETS_EXPORT_FAILED] sheet_id=%s error=%s", sheet_id, exc)

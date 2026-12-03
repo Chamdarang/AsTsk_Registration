@@ -203,47 +203,61 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             self.perform_create(serializer)
-        except IntegrityError:
-            return Response(
-                {"detail": "이미 해당 교육 과정에 신청된 이메일입니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        except IntegrityError as exc:
+            if "unique_active_application_per_course_email" in str(exc):
+                return Response(
+                    {"detail": "이미 해당 교육 과정에 신청된 이메일입니다."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            raise
 
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
     def partial_update(self, request, *args, **kwargs):
         instance = self.get_object()
-        previous_status = instance.status
-        serializer = self.get_serializer(instance, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        note = serializer.validated_data.pop("note", "")
 
         try:
             with transaction.atomic():
-                updated_instance = serializer.save()
-                if updated_instance.status != previous_status:
+                locked_instance = Application.objects.select_for_update().get(pk=instance.pk)
+                previous_status = locked_instance.status
+                serializer = self.get_serializer(locked_instance, data=request.data, partial=True)
+                serializer.is_valid(raise_exception=True)
+                note = serializer.validated_data.pop("note", "")
+
+                changed_fields = []
+                for field, value in serializer.validated_data.items():
+                    if getattr(locked_instance, field) != value:
+                        setattr(locked_instance, field, value)
+                        changed_fields.append(field)
+
+                if changed_fields:
+                    locked_instance.save(update_fields=changed_fields + ["updated_at"])
+
+                if locked_instance.status != previous_status:
                     ApplicationStatusHistory.objects.create(
-                        application=updated_instance,
+                        application=locked_instance,
                         previous_status=previous_status,
-                        new_status=updated_instance.status,
+                        new_status=locked_instance.status,
                         changed_by=request.user,
                         note=note or "관리자 상태 변경",
                     )
                     logger.info(
                         "[STATUS_CHANGED] receipt=%s %s->%s by=%s",
-                        updated_instance.receipt_number,
+                        locked_instance.receipt_number,
                         previous_status,
-                        updated_instance.status,
+                        locked_instance.status,
                         request.user.username,
                     )
-        except IntegrityError:
-            return Response(
-                {"detail": "동일 과정에 이미 활성 신청이 존재합니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        except IntegrityError as exc:
+            if "unique_active_application_per_course_email" in str(exc):
+                return Response(
+                    {"detail": "동일 과정에 이미 활성 신청이 존재합니다."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            raise
 
-        updated_instance.refresh_from_db()
+        updated_instance = self.get_queryset().get(pk=locked_instance.pk)
         return Response(
             ApplicationDetailSerializer(updated_instance).data,
             status=status.HTTP_200_OK,

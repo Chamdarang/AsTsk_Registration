@@ -44,15 +44,13 @@ class ApplicationAdmin(admin.ModelAdmin):
     actions = ["mark_in_review", "mark_completed"]
 
     def save_model(self, request, obj, form, change):
-        previous_status = None
-        if change and obj.pk:
-            previous_status = (
-                Application.objects.filter(pk=obj.pk)
-                .values_list("status", flat=True)
-                .first()
-            )
-
         with transaction.atomic():
+            previous_status = None
+            if change and obj.pk:
+                locked = Application.objects.select_for_update().filter(pk=obj.pk).first()
+                if locked is not None:
+                    previous_status = locked.status
+
             super().save_model(request, obj, form, change)
             if change and previous_status is not None and previous_status != obj.status:
                 ApplicationStatusHistory.objects.create(
@@ -81,12 +79,14 @@ class ApplicationAdmin(admin.ModelAdmin):
     def _bulk_change_status(self, request, queryset, target_status: str, label: str):
         updated_count = 0
         skipped_count = 0
-        for app in queryset:
-            if app.status == target_status:
-                continue
-            previous_status = app.status
+        app_ids = list(queryset.values_list("pk", flat=True))
+        for app_id in app_ids:
             try:
                 with transaction.atomic():
+                    app = Application.objects.select_for_update().get(pk=app_id)
+                    if app.status == target_status:
+                        continue
+                    previous_status = app.status
                     app.status = target_status
                     app.save(update_fields=["status", "updated_at"])
                     ApplicationStatusHistory.objects.create(
@@ -134,4 +134,13 @@ class ApplicationStatusHistoryAdmin(admin.ModelAdmin):
     list_display = ("application", "previous_status", "new_status", "changed_by", "note", "created_at")
     list_filter = ("new_status",)
     search_fields = ("application__receipt_number", "note")
-    readonly_fields = ("created_at",)
+    readonly_fields = ("application", "previous_status", "new_status", "changed_by", "note", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
