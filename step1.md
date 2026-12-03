@@ -8,6 +8,10 @@
    - `config/settings.py`는 환경변수로 DB 및 보안 설정을 로드하고, `TIME_ZONE = 'Asia/Seoul'`, `LANGUAGE_CODE = 'ko-kr'`, `USE_TZ = True`로 설정해.
    - DRF 설정에 `DEFAULT_THROTTLE_RATES = {'anon': '20/minute', 'user': '200/minute'}` 및 `DEFAULT_SCHEMA_CLASS = 'drf_spectacular.openapi.AutoSchema'`를 등록하고 `/api/schema/`와 `/api/docs/`(Swagger UI)를 연결해.
 
+   - **DB 연결 고정**: `config/settings.py`의 `DATABASES['default']`는 SQLite를 사용하지 않고 반드시 `django.db.backends.postgresql` 엔진으로 고정하며, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`(Docker 기본값 `db`), `POSTGRES_PORT`(기본값 `5432`) 환경변수를 사용한다.
+   - **DB 볼륨 영속화**: `docker-compose.yml`의 `db` 서비스에 named volume(`postgres_data:/var/lib/postgresql/data`)을 연결해 컨테이너 재시작 시 데이터가 초기화되지 않도록 구성한다.
+   - **드라이버 호환**: `psycopg[binary]`(psycopg 3)를 사용하며 Django 5.x 기본 PostgreSQL 백엔드와 연동한다.
+
 2. 데이터 모델 (`applications/models.py`)
    - `AGENTS.md`에 정의된 `Course`, `Application`, `ApplicationStatusHistory` 모델을 정확히 구현해.
    - `Application.save()`에서 `receipt_number`가 비어 있을 경우 `timezone.localdate()` 기준 `APP-{YYYYMMDD}-{4자리 영문대문자+숫자 랜덤}` 형식으로 중복 없이 자동 생성해.
