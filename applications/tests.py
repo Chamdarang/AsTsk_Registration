@@ -1,12 +1,17 @@
 from datetime import timedelta
+from pathlib import Path
 
+from django.conf import settings
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
+from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.management import call_command
-from django.urls import reverse
+from django.test import RequestFactory
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from applications.admin import ApplicationAdmin
 from applications.models import Application, ApplicationStatusHistory, Course
 
 User = get_user_model()
@@ -101,6 +106,7 @@ class EducationApplyAPITestCase(APITestCase):
             format="json",
         )
         self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("이미 해당 교육 과정에 신청된 이메일입니다.", str(second.data))
 
     def test_reapply_allowed_after_canceled_and_restore_conflict_returns_400(self):
         first = self.client.post(self.applications_url, self._create_payload(), format="json")
@@ -250,3 +256,88 @@ class EducationApplyAPITestCase(APITestCase):
         self.assertEqual(schema_resp.status_code, status.HTTP_200_OK)
         docs_resp = self.client.get("/api/docs/")
         self.assertEqual(docs_resp.status_code, status.HTTP_200_OK)
+
+    def test_landing_page_renders_with_csrf_cookie_and_default_svg_exists(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("csrftoken", response.cookies)
+        content = response.content.decode("utf-8")
+        self.assertIn('id="courses-data"', content)
+        self.assertIn(f'min="{self.today.isoformat()}"', content)
+        self.assertIn("교육 신청 센터", content)
+
+        svg_path = Path(settings.BASE_DIR) / "static" / "images" / "default-course.svg"
+        self.assertTrue(svg_path.is_file())
+
+    def test_manage_page_redirects_unauthenticated_to_admin_login(self):
+        response = self.client.get("/manage/")
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+        self.assertIn("/admin/login/", response["Location"])
+
+    def test_manage_page_renders_for_staff_with_csrf_cookie(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.get("/manage/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("csrftoken", response.cookies)
+        content = response.content.decode("utf-8")
+        self.assertIn("교육 신청 관리 대시보드", content)
+        self.assertIn("오늘 연락 대상 메일 발송", content)
+
+    def test_django_admin_save_model_and_bulk_actions_record_status_history(self):
+        app1 = Application.objects.create(
+            course=self.course,
+            applicant_name="관리자테스트1",
+            email="admin1@example.com",
+            address="서울시 중구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_RECEIVED,
+        )
+        app2 = Application.objects.create(
+            course=self.course,
+            applicant_name="관리자테스트2",
+            email="admin2@example.com",
+            address="서울시 서초구",
+            preferred_contact_date=self.today,
+            status=Application.STATUS_IN_REVIEW,
+        )
+
+        factory = RequestFactory()
+        request = factory.post("/admin/applications/application/")
+        request.user = self.admin_user
+        setattr(request, "session", "session")
+        setattr(request, "_messages", FallbackStorage(request))
+
+        model_admin = ApplicationAdmin(Application, AdminSite())
+
+        # 1) 단건 수정 save_model
+        app1.status = Application.STATUS_IN_REVIEW
+        model_admin.save_model(request, app1, form=None, change=True)
+        latest_history = app1.status_histories.first()
+        self.assertIsNotNone(latest_history)
+        self.assertEqual(latest_history.previous_status, Application.STATUS_RECEIVED)
+        self.assertEqual(latest_history.new_status, Application.STATUS_IN_REVIEW)
+        self.assertEqual(latest_history.changed_by, self.admin_user)
+        self.assertEqual(latest_history.note, "Django Admin 수정")
+
+        # 2) 일괄 상태 변경 액션 (mark_completed)
+        qs = Application.objects.filter(pk__in=[app1.pk, app2.pk])
+        model_admin.mark_completed(request, qs)
+
+        app1.refresh_from_db()
+        app2.refresh_from_db()
+        self.assertEqual(app1.status, Application.STATUS_COMPLETED)
+        self.assertEqual(app2.status, Application.STATUS_COMPLETED)
+
+        h1 = app1.status_histories.first()
+        h2 = app2.status_histories.first()
+        self.assertEqual(h1.previous_status, Application.STATUS_IN_REVIEW)
+        self.assertEqual(h1.new_status, Application.STATUS_COMPLETED)
+        self.assertEqual(h1.changed_by, self.admin_user)
+        self.assertEqual(h2.previous_status, Application.STATUS_IN_REVIEW)
+        self.assertEqual(h2.new_status, Application.STATUS_COMPLETED)
+        self.assertEqual(h2.changed_by, self.admin_user)
+
+        # 이미 COMPLETED인 건에 동일 액션 재실행 시 중복 이력 생성되지 않음
+        prev_count = ApplicationStatusHistory.objects.count()
+        model_admin.mark_completed(request, qs)
+        self.assertEqual(ApplicationStatusHistory.objects.count(), prev_count)

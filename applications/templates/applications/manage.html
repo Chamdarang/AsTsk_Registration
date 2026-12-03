@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>교육 신청 관리 대시보드</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 antialiased min-h-screen flex flex-col">
+
+  <!-- 상단 네비게이션 바 -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-blue-500 text-white font-black text-xs">EDU</span>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-tight">교육 신청 관리 대시보드</h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">관리자 전용 운영 콘솔</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 sm:gap-3 text-sm">
+        <a href="/" class="px-3 py-1.5 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition">신청 페이지</a>
+        <a href="/admin/" class="px-3 py-1.5 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition">Django Admin</a>
+        <a href="/api/docs/" class="hidden sm:inline-flex px-3 py-1.5 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition">API 문서</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- 상단 요약 카드 + 운영 액션 툴바 -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
+          <span class="text-xs font-semibold text-slate-500">전체 신청</span>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="stat-total" class="text-2xl font-black text-slate-900">{{ total_count }}</span>
+            <span class="text-xs text-slate-400">건</span>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border border-blue-200 p-4 shadow-2xs">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">접수</span>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="stat-received" class="text-2xl font-black text-blue-700">{{ received_count }}</span>
+            <span class="text-xs text-slate-400">건</span>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border border-amber-200 p-4 shadow-2xs">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">확인중</span>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="stat-in-review" class="text-2xl font-black text-amber-700">{{ in_review_count }}</span>
+            <span class="text-xs text-slate-400">건</span>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border border-emerald-200 p-4 shadow-2xs">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">완료</span>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="stat-completed" class="text-2xl font-black text-emerald-700">{{ completed_count }}</span>
+            <span class="text-xs text-slate-400">건</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 운영 액션 툴바 -->
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          type="button"
+          id="btn-send-reminders"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-xs sm:text-sm font-semibold shadow-2xs transition"
+        >
+          <span>오늘 연락 대상 메일 발송</span>
+        </button>
+        <button
+          type="button"
+          id="btn-export-csv"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold shadow-2xs transition"
+        >
+          <span>CSV 다운로드</span>
+        </button>
+        <button
+          type="button"
+          id="btn-export-sheets"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs sm:text-sm font-semibold shadow-2xs transition"
+        >
+          <span>Google Sheets로 내보내기</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 필터 및 검색 바 -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div class="flex flex-col sm:flex-row gap-3 flex-1">
+          <div class="sm:w-44">
+            <label for="filter-status" class="sr-only">상태 필터</label>
+            <select
+              id="filter-status"
+              class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+            >
+              <option value="">전체 상태</option>
+              <option value="RECEIVED">접수</option>
+              <option value="IN_REVIEW">확인중</option>
+              <option value="COMPLETED">완료</option>
+              <option value="CANCELED">취소</option>
+            </select>
+          </div>
+          <div class="flex-1 max-w-md">
+            <label for="filter-search" class="sr-only">검색</label>
+            <input
+              type="text"
+              id="filter-search"
+              placeholder="이름, 이메일, 접수번호로 검색..."
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+            >
+          </div>
+        </div>
+        <div class="text-xs text-slate-500 font-medium self-end sm:self-center">
+          표시 건수: <span id="filtered-count" class="font-bold text-slate-800">0</span>건
+        </div>
+      </div>
+
+      <!-- 신청 목록 테이블 -->
+      <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-xs sm:text-sm">
+          <thead class="bg-slate-50 text-slate-600 font-semibold">
+            <tr>
+              <th class="px-3.5 py-3 whitespace-nowrap">접수번호</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">신청일시</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">교육명</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">이름</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">이메일</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">주소</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">연락 가능일</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">리마인드</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">상태</th>
+              <th class="px-3.5 py-3 whitespace-nowrap text-right">관리</th>
+            </tr>
+          </thead>
+          <tbody id="applications-tbody" class="divide-y divide-slate-200 bg-white">
+            <tr>
+              <td colspan="10" class="px-4 py-10 text-center text-slate-400">
+                신청 목록을 불러오는 중입니다...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- 상세 수정 & 상태 변경 이력 모달 -->
+  <div
+    id="detail-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="detail-modal-title"
+  >
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div>
+          <h2 id="detail-modal-title" class="text-lg font-extrabold text-slate-900">신청 상세 정보 및 수정</h2>
+          <p id="modal-receipt-meta" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button
+          type="button"
+          id="close-detail-modal-btn"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+          aria-label="모달 닫기"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-6">
+        <div
+          id="modal-error-banner"
+          class="hidden p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm font-medium text-red-700"
+        ></div>
+
+        <form id="detail-edit-form" class="space-y-4">
+          <input type="hidden" id="edit-id">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="edit-applicant-name" class="block text-xs font-semibold text-slate-600 mb-1">신청자명</label>
+              <input
+                type="text"
+                id="edit-applicant-name"
+                required
+                maxlength="50"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+              >
+            </div>
+            <div>
+              <label for="edit-email" class="block text-xs font-semibold text-slate-600 mb-1">이메일</label>
+              <input
+                type="email"
+                id="edit-email"
+                required
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+              >
+            </div>
+          </div>
+
+          <div>
+            <label for="edit-address" class="block text-xs font-semibold text-slate-600 mb-1">주소</label>
+            <input
+              type="text"
+              id="edit-address"
+              required
+              maxlength="255"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+            >
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="edit-contact-date" class="block text-xs font-semibold text-slate-600 mb-1">연락 가능 날짜</label>
+              <input
+                type="date"
+                id="edit-contact-date"
+                required
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+              >
+            </div>
+            <div>
+              <label for="edit-status" class="block text-xs font-semibold text-slate-600 mb-1">신청 상태</label>
+              <select
+                id="edit-status"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+              >
+                <option value="RECEIVED">접수</option>
+                <option value="IN_REVIEW">확인중</option>
+                <option value="COMPLETED">완료</option>
+                <option value="CANCELED">취소</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="edit-admin-memo" class="block text-xs font-semibold text-slate-600 mb-1">관리자 메모</label>
+            <textarea
+              id="edit-admin-memo"
+              rows="3"
+              placeholder="상담 내용이나 내부 참고 메모를 입력하세요"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+            ></textarea>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              id="cancel-detail-modal-btn"
+              class="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold transition"
+            >
+              닫기
+            </button>
+            <button
+              type="submit"
+              id="save-detail-btn"
+              class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-sm font-semibold transition"
+            >
+              변경 사항 저장
+            </button>
+          </div>
+        </form>
+
+        <!-- 상태 변경 이력 타임라인 -->
+        <div class="border-t border-slate-200 pt-5">
+          <h3 class="text-sm font-extrabold text-slate-900 mb-3">상태 변경 이력</h3>
+          <ol id="modal-history-list" class="space-y-3"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 컨테이너 -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm w-full pointer-events-none"></div>
+
+  <script>
+    (function () {
+      function escapeHtml(value) {
+        if (value === null || value === undefined) return "";
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function getCookie(name) {
+        const cookieStr = document.cookie || "";
+        const pairs = cookieStr.split(";");
+        for (let i = 0; i < pairs.length; i++) {
+          const item = pairs[i].trim();
+          if (item.startsWith(name + "=")) {
+            return decodeURIComponent(item.slice(name.length + 1));
+          }
+        }
+        return "";
+      }
+
+      function formatDateTime(isoStr) {
+        if (!isoStr) return "-";
+        const dt = new Date(isoStr);
+        if (Number.isNaN(dt.getTime())) return escapeHtml(isoStr);
+        return dt.toLocaleString("ko-KR", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        });
+      }
+
+      function showToast(message, type) {
+        const container = document.getElementById("toast-container");
+        const toast = document.createElement("div");
+        const colorClass =
+          type === "error"
+            ? "bg-red-600 text-white"
+            : type === "warning"
+            ? "bg-amber-600 text-white"
+            : "bg-slate-900 text-white";
+        toast.className =
+          "pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition " +
+          colorClass;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(function () {
+          toast.remove();
+        }, 3500);
+      }
+
+      const filterStatusEl = document.getElementById("filter-status");
+      const filterSearchEl = document.getElementById("filter-search");
+      const tbodyEl = document.getElementById("applications-tbody");
+      const filteredCountEl = document.getElementById("filtered-count");
+
+      const statTotalEl = document.getElementById("stat-total");
+      const statReceivedEl = document.getElementById("stat-received");
+      const statInReviewEl = document.getElementById("stat-in-review");
+      const statCompletedEl = document.getElementById("stat-completed");
+
+      function getFilterQueryString() {
+        const params = new URLSearchParams();
+        const st = filterStatusEl.value.trim();
+        const q = filterSearchEl.value.trim();
+        if (st) params.set("status", st);
+        if (q) params.set("search", q);
+        const qs = params.toString();
+        return qs ? "?" + qs : "";
+      }
+
+      async function refreshSummaryStats() {
+        try {
+          const resp = await fetch("/api/v1/applications/", {
+            headers: { Accept: "application/json" },
+          });
+          if (!resp.ok) return;
+          const allApps = await resp.json();
+          if (!Array.isArray(allApps)) return;
+
+          let received = 0;
+          let inReview = 0;
+          let completed = 0;
+          allApps.forEach(function (item) {
+            if (item.status === "RECEIVED") received += 1;
+            else if (item.status === "IN_REVIEW") inReview += 1;
+            else if (item.status === "COMPLETED") completed += 1;
+          });
+          statTotalEl.textContent = String(allApps.length);
+          statReceivedEl.textContent = String(received);
+          statInReviewEl.textContent = String(inReview);
+          statCompletedEl.textContent = String(completed);
+        } catch (err) {
+          // 통계 갱신 실패 시 기존 수치 유지
+        }
+      }
+
+      function renderStatusOptions(currentStatus) {
+        const options = [
+          { value: "RECEIVED", label: "접수" },
+          { value: "IN_REVIEW", label: "확인중" },
+          { value: "COMPLETED", label: "완료" },
+          { value: "CANCELED", label: "취소" },
+        ];
+        return options
+          .map(function (opt) {
+            const selected = opt.value === currentStatus ? " selected" : "";
+            return (
+              '<option value="' +
+              escapeHtml(opt.value) +
+              '"' +
+              selected +
+              ">" +
+              escapeHtml(opt.label) +
+              "</option>"
+            );
+          })
+          .join("");
+      }
+
+      function renderTableRows(apps) {
+        filteredCountEl.textContent = String(apps.length);
+        if (apps.length === 0) {
+          tbodyEl.innerHTML =
+            '<tr><td colspan="10" class="px-4 py-12 text-center text-slate-400 font-medium">조건에 맞는 신청 내역이 없습니다.</td></tr>';
+          return;
+        }
+
+        tbodyEl.innerHTML = apps
+          .map(function (app) {
+            const reminderBadge = app.is_reminder_sent
+              ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">발송완료</span>'
+              : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">미발송</span>';
+
+            return (
+              '<tr class="hover:bg-slate-50/80 transition">' +
+              '<td class="px-3.5 py-3 font-mono font-bold text-slate-900 whitespace-nowrap">' +
+              escapeHtml(app.receipt_number) +
+              "</td>" +
+              '<td class="px-3.5 py-3 text-slate-500 whitespace-nowrap">' +
+              escapeHtml(formatDateTime(app.created_at)) +
+              "</td>" +
+              '<td class="px-3.5 py-3 text-slate-800 max-w-[180px] truncate" title="' +
+              escapeHtml(app.course_title) +
+              '">' +
+              escapeHtml(app.course_title) +
+              "</td>" +
+              '<td class="px-3.5 py-3 font-semibold text-slate-900 whitespace-nowrap">' +
+              escapeHtml(app.applicant_name) +
+              "</td>" +
+              '<td class="px-3.5 py-3 text-slate-600 whitespace-nowrap">' +
+              escapeHtml(app.email) +
+              "</td>" +
+              '<td class="px-3.5 py-3 text-slate-600 max-w-[180px] truncate" title="' +
+              escapeHtml(app.address) +
+              '">' +
+              escapeHtml(app.address) +
+              "</td>" +
+              '<td class="px-3.5 py-3 text-slate-700 whitespace-nowrap">' +
+              escapeHtml(app.preferred_contact_date) +
+              "</td>" +
+              '<td class="px-3.5 py-3 whitespace-nowrap">' +
+              reminderBadge +
+              "</td>" +
+              '<td class="px-3.5 py-3 whitespace-nowrap">' +
+              '<select data-status-select="' +
+              escapeHtml(app.id) +
+              '" data-prev-status="' +
+              escapeHtml(app.status) +
+              '" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-500 outline-none">' +
+              renderStatusOptions(app.status) +
+              "</select>" +
+              "</td>" +
+              '<td class="px-3.5 py-3 whitespace-nowrap text-right space-x-1.5">' +
+              '<button type="button" data-edit-id="' +
+              escapeHtml(app.id) +
+              '" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">상세·수정</button>' +
+              '<button type="button" data-delete-id="' +
+              escapeHtml(app.id) +
+              '" data-receipt="' +
+              escapeHtml(app.receipt_number) +
+              '" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition">삭제</button>' +
+              "</td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+      }
+
+      async function loadApplications() {
+        try {
+          const resp = await fetch("/api/v1/applications/" + getFilterQueryString(), {
+            headers: { Accept: "application/json" },
+          });
+          if (!resp.ok) {
+            showToast("신청 목록을 불러오지 못했습니다.", "error");
+            return;
+          }
+          const data = await resp.json();
+          renderTableRows(Array.isArray(data) ? data : []);
+        } catch (err) {
+          showToast("네트워크 오류로 목록을 불러오지 못했습니다.", "error");
+        }
+      }
+
+      // 필터 및 300ms 디바운스 검색
+      filterStatusEl.addEventListener("change", loadApplications);
+      let searchTimer = null;
+      filterSearchEl.addEventListener("input", function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(loadApplications, 300);
+      });
+
+      // 테이블 이벤트 위임 (즉시 상태 변경, 상세/수정, 삭제)
+      tbodyEl.addEventListener("change", async function (event) {
+        const selectEl = event.target.closest("[data-status-select]");
+        if (!selectEl) return;
+        const appId = selectEl.getAttribute("data-status-select");
+        const prevStatus = selectEl.getAttribute("data-prev-status");
+        const newStatus = selectEl.value;
+
+        selectEl.disabled = true;
+        try {
+          const resp = await fetch("/api/v1/applications/" + appId + "/", {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": getCookie("csrftoken"),
+            },
+            body: JSON.stringify({ status: newStatus }),
+          });
+          let data = {};
+          try {
+            data = await resp.json();
+          } catch (e) {
+            data = {};
+          }
+
+          if (resp.ok) {
+            selectEl.setAttribute("data-prev-status", newStatus);
+            showToast("신청 상태가 변경되었습니다.", "success");
+            await refreshSummaryStats();
+            if (filterStatusEl.value) {
+              await loadApplications();
+            }
+          } else {
+            selectEl.value = prevStatus;
+            showToast(data.detail || "상태 변경에 실패했습니다.", "error");
+          }
+        } catch (err) {
+          selectEl.value = prevStatus;
+          showToast("네트워크 오류로 상태를 변경하지 못했습니다.", "error");
+        } finally {
+          selectEl.disabled = false;
+        }
+      });
+
+      tbodyEl.addEventListener("click", async function (event) {
+        const editBtn = event.target.closest("[data-edit-id]");
+        if (editBtn) {
+          const appId = editBtn.getAttribute("data-edit-id");
+          openDetailModal(appId);
+          return;
+        }
+
+        const deleteBtn = event.target.closest("[data-delete-id]");
+        if (deleteBtn) {
+          const appId = deleteBtn.getAttribute("data-delete-id");
+          const receipt = deleteBtn.getAttribute("data-receipt") || "";
+          if (!window.confirm("접수번호 [" + receipt + "] 신청 내역을 정말 삭제하시겠습니까?")) {
+            return;
+          }
+          try {
+            const resp = await fetch("/api/v1/applications/" + appId + "/", {
+              method: "DELETE",
+              headers: {
+                "X-CSRFToken": getCookie("csrftoken"),
+              },
+            });
+            if (resp.ok) {
+              showToast("신청 내역이 삭제되었습니다.", "success");
+              await Promise.all([loadApplications(), refreshSummaryStats()]);
+            } else {
+              showToast("삭제 처리에 실패했습니다.", "error");
+            }
+          } catch (err) {
+            showToast("네트워크 오류로 삭제하지 못했습니다.", "error");
+          }
+        }
+      });
+
+      // 상세 수정 & 이력 모달
+      const detailModal = document.getElementById("detail-modal");
+      const closeDetailBtn = document.getElementById("close-detail-modal-btn");
+      const cancelDetailBtn = document.getElementById("cancel-detail-modal-btn");
+      const detailForm = document.getElementById("detail-edit-form");
+      const saveDetailBtn = document.getElementById("save-detail-btn");
+      const modalReceiptMeta = document.getElementById("modal-receipt-meta");
+      const modalErrorBanner = document.getElementById("modal-error-banner");
+      const modalHistoryList = document.getElementById("modal-history-list");
+
+      function closeDetailModal() {
+        detailModal.classList.add("hidden");
+        modalErrorBanner.classList.add("hidden");
+        modalErrorBanner.textContent = "";
+      }
+
+      closeDetailBtn.addEventListener("click", closeDetailModal);
+      cancelDetailBtn.addEventListener("click", closeDetailModal);
+      detailModal.addEventListener("click", function (e) {
+        if (e.target === detailModal) closeDetailModal();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && !detailModal.classList.contains("hidden")) {
+          closeDetailModal();
+        }
+      });
+
+      function renderHistoryTimeline(histories) {
+        if (!Array.isArray(histories) || histories.length === 0) {
+          modalHistoryList.innerHTML =
+            '<li class="text-xs text-slate-400">기록된 상태 변경 이력이 없습니다.</li>';
+          return;
+        }
+        modalHistoryList.innerHTML = histories
+          .map(function (item) {
+            const prevLabel = item.previous_status_display || "신규 접수";
+            const newLabel = item.new_status_display || item.new_status;
+            const actor = item.changed_by_username || "시스템/신청자";
+            const noteText = item.note ? " · " + item.note : "";
+            return (
+              '<li class="relative pl-5 border-l-2 border-blue-200 pb-1">' +
+              '<span class="absolute -left-[5px] top-1.5 w-2 h-2 rounded-full bg-blue-500"></span>' +
+              '<div class="flex flex-wrap items-center justify-between gap-2 text-xs">' +
+              '<span class="font-bold text-slate-900">' +
+              escapeHtml(prevLabel) +
+              " &rarr; " +
+              escapeHtml(newLabel) +
+              "</span>" +
+              '<span class="text-slate-400">' +
+              escapeHtml(formatDateTime(item.created_at)) +
+              "</span>" +
+              "</div>" +
+              '<p class="mt-0.5 text-xs text-slate-600">처리자: <strong class="font-semibold text-slate-800">' +
+              escapeHtml(actor) +
+              "</strong>" +
+              escapeHtml(noteText) +
+              "</p>" +
+              "</li>"
+            );
+          })
+          .join("");
+      }
+
+      async function openDetailModal(appId) {
+        modalErrorBanner.classList.add("hidden");
+        modalErrorBanner.textContent = "";
+        try {
+          const resp = await fetch("/api/v1/applications/" + appId + "/", {
+            headers: { Accept: "application/json" },
+          });
+          if (!resp.ok) {
+            showToast("신청 상세 정보를 불러오지 못했습니다.", "error");
+            return;
+          }
+          const data = await resp.json();
+          document.getElementById("edit-id").value = data.id;
+          document.getElementById("edit-applicant-name").value = data.applicant_name || "";
+          document.getElementById("edit-email").value = data.email || "";
+          document.getElementById("edit-address").value = data.address || "";
+          document.getElementById("edit-contact-date").value = data.preferred_contact_date || "";
+          document.getElementById("edit-status").value = data.status || "RECEIVED";
+          document.getElementById("edit-admin-memo").value = data.admin_memo || "";
+          modalReceiptMeta.textContent =
+            (data.receipt_number || "") + " · " + (data.course_title || "");
+
+          renderHistoryTimeline(data.status_histories || []);
+          detailModal.classList.remove("hidden");
+        } catch (err) {
+          showToast("네트워크 오류로 상세 정보를 불러오지 못했습니다.", "error");
+        }
+      }
+
+      detailForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        modalErrorBanner.classList.add("hidden");
+        modalErrorBanner.textContent = "";
+
+        const appId = document.getElementById("edit-id").value;
+        const payload = {
+          applicant_name: document.getElementById("edit-applicant-name").value.trim(),
+          email: document.getElementById("edit-email").value.trim(),
+          address: document.getElementById("edit-address").value.trim(),
+          preferred_contact_date: document.getElementById("edit-contact-date").value,
+          status: document.getElementById("edit-status").value,
+          admin_memo: document.getElementById("edit-admin-memo").value,
+        };
+
+        saveDetailBtn.disabled = true;
+        saveDetailBtn.textContent = "저장 중...";
+        try {
+          const resp = await fetch("/api/v1/applications/" + appId + "/", {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": getCookie("csrftoken"),
+            },
+            body: JSON.stringify(payload),
+          });
+          let data = {};
+          try {
+            data = await resp.json();
+          } catch (e) {
+            data = {};
+          }
+
+          if (resp.ok) {
+            renderHistoryTimeline(data.status_histories || []);
+            showToast("신청 정보가 저장되었습니다.", "success");
+            await Promise.all([loadApplications(), refreshSummaryStats()]);
+          } else {
+            const messages = [];
+            if (data.detail) {
+              messages.push(data.detail);
+            } else {
+              Object.keys(data).forEach(function (k) {
+                const val = Array.isArray(data[k]) ? data[k].join(" ") : String(data[k]);
+                messages.push(val);
+              });
+            }
+            modalErrorBanner.textContent =
+              messages.join(" / ") || "저장에 실패했습니다. 입력값을 확인해 주세요.";
+            modalErrorBanner.classList.remove("hidden");
+          }
+        } catch (err) {
+          modalErrorBanner.textContent = "네트워크 오류로 저장하지 못했습니다.";
+          modalErrorBanner.classList.remove("hidden");
+        } finally {
+          saveDetailBtn.disabled = false;
+          saveDetailBtn.textContent = "변경 사항 저장";
+        }
+      });
+
+      // 운영 액션 툴바 3개 버튼
+      const btnSendReminders = document.getElementById("btn-send-reminders");
+      const btnExportCsv = document.getElementById("btn-export-csv");
+      const btnExportSheets = document.getElementById("btn-export-sheets");
+
+      btnSendReminders.addEventListener("click", async function () {
+        btnSendReminders.disabled = true;
+        try {
+          const resp = await fetch("/api/v1/applications/send-reminders/", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": getCookie("csrftoken"),
+            },
+          });
+          let data = {};
+          try {
+            data = await resp.json();
+          } catch (e) {
+            data = {};
+          }
+
+          if (resp.ok) {
+            showToast(
+              data.message || "오늘 연락 대상 안내 메일 발송을 완료했습니다.",
+              "success"
+            );
+            await Promise.all([loadApplications(), refreshSummaryStats()]);
+          } else {
+            showToast(
+              data.detail || "리마인드 메일 발송 기능이 아직 준비되지 않았거나 오류가 발생했습니다.",
+              "error"
+            );
+          }
+        } catch (err) {
+          showToast("메일 발송 요청 중 네트워크 오류가 발생했습니다.", "error");
+        } finally {
+          btnSendReminders.disabled = false;
+        }
+      });
+
+      btnExportCsv.addEventListener("click", async function () {
+        try {
+          const resp = await fetch("/api/v1/applications/export-csv/" + getFilterQueryString());
+          if (!resp.ok) {
+            let errMsg = "CSV 다운로드 기능이 아직 준비되지 않았거나 오류가 발생했습니다.";
+            try {
+              const data = await resp.json();
+              if (data.detail) errMsg = data.detail;
+            } catch (e) {
+              // ignore non-json
+            }
+            showToast(errMsg, "error");
+            return;
+          }
+          const blob = await resp.blob();
+          const url = window.URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          const disposition = resp.headers.get("Content-Disposition") || "";
+          const match = disposition.match(/filename="?([^"]+)"?/);
+          link.download = match ? match[1] : "applications.csv";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.URL.revokeObjectURL(url);
+          showToast("CSV 파일을 다운로드했습니다.", "success");
+        } catch (err) {
+          showToast("CSV 다운로드 중 네트워크 오류가 발생했습니다.", "error");
+        }
+      });
+
+      btnExportSheets.addEventListener("click", async function () {
+        btnExportSheets.disabled = true;
+        try {
+          const resp = await fetch(
+            "/api/v1/applications/export-sheets/" + getFilterQueryString(),
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCookie("csrftoken"),
+              },
+            }
+          );
+          let data = {};
+          try {
+            data = await resp.json();
+          } catch (e) {
+            data = {};
+          }
+
+          if (resp.ok) {
+            showToast(
+              data.message || "Google Sheets 내보내기가 완료되었습니다.",
+              "success"
+            );
+          } else {
+            showToast(
+              data.detail || "Google Sheets 내보내기 기능이 아직 준비되지 않았거나 오류가 발생했습니다.",
+              "error"
+            );
+          }
+        } catch (err) {
+          showToast("Google Sheets 내보내기 요청 중 네트워크 오류가 발생했습니다.", "error");
+        } finally {
+          btnExportSheets.disabled = false;
+        }
+      });
+
+      // 초기 로드
+      loadApplications();
+      refreshSummaryStats();
+    })();
+  </script>
+</body>
+</html>

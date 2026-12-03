@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="교육 과정 기본 배너">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bgGrad)"/>
+
+  <!-- Decorative background circles -->
+  <circle cx="1040" cy="120" r="220" fill="#38bdf8" fill-opacity="0.12"/>
+  <circle cx="180" cy="540" r="260" fill="#6366f1" fill-opacity="0.15"/>
+  <circle cx="960" cy="520" r="140" fill="#22d3ee" fill-opacity="0.08"/>
+
+  <!-- Subtle grid dots -->
+  <g fill="#ffffff" fill-opacity="0.12">
+    <circle cx="90" cy="90" r="3"/><circle cx="120" cy="90" r="3"/><circle cx="150" cy="90" r="3"/><circle cx="180" cy="90" r="3"/>
+    <circle cx="90" cy="120" r="3"/><circle cx="120" cy="120" r="3"/><circle cx="150" cy="120" r="3"/><circle cx="180" cy="120" r="3"/>
+    <circle cx="90" cy="150" r="3"/><circle cx="120" cy="150" r="3"/><circle cx="150" cy="150" r="3"/><circle cx="180" cy="150" r="3"/>
+  </g>
+
+  <!-- Main glass panel -->
+  <rect x="80" y="95" width="1040" height="440" rx="28" fill="url(#cardGrad)" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5"/>
+
+  <!-- Left content -->
+  <rect x="135" y="155" width="180" height="36" rx="18" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <text x="225" y="179" text-anchor="middle" fill="#e0f2fe" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" letter-spacing="1">EDUCATION</text>
+
+  <text x="135" y="265" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="48" font-weight="800">실전 중심 교육 과정</text>
+  <text x="135" y="322" fill="#bfdbfe" font-family="system-ui, -apple-system, sans-serif" font-size="24" font-weight="500">현업 아키텍처와 프로젝트로 성장하는 4주 집중 트랙</text>
+
+  <rect x="135" y="362" width="140" height="6" rx="3" fill="url(#accentGrad)"/>
+
+  <text x="135" y="425" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="18">Django 5 · PostgreSQL · Docker · REST API · AI Workflow</text>
+
+  <!-- Right code window illustration -->
+  <g transform="translate(745, 165)">
+    <rect width="320" height="290" rx="18" fill="#0f172a" fill-opacity="0.82" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1.5"/>
+    <circle cx="26" cy="24" r="6" fill="#f87171"/>
+    <circle cx="46" cy="24" r="6" fill="#fbbf24"/>
+    <circle cx="66" cy="24" r="6" fill="#34d399"/>
+    <line x1="0" y1="46" x2="320" y2="46" stroke="#ffffff" stroke-opacity="0.1"/>
+
+    <rect x="24" y="68" width="110" height="12" rx="6" fill="#38bdf8" fill-opacity="0.85"/>
+    <rect x="146" y="68" width="90" height="12" rx="6" fill="#818cf8" fill-opacity="0.7"/>
+    <rect x="44" y="96" width="180" height="10" rx="5" fill="#e2e8f0" fill-opacity="0.5"/>
+    <rect x="44" y="120" width="220" height="10" rx="5" fill="#94a3b8" fill-opacity="0.45"/>
+    <rect x="44" y="144" width="150" height="10" rx="5" fill="#34d399" fill-opacity="0.65"/>
+    <rect x="24" y="176" width="130" height="12" rx="6" fill="#fbbf24" fill-opacity="0.75"/>
+    <rect x="44" y="204" width="200" height="10" rx="5" fill="#e2e8f0" fill-opacity="0.4"/>
+    <rect x="44" y="228" width="160" height="10" rx="5" fill="#38bdf8" fill-opacity="0.55"/>
+    <rect x="24" y="254" width="84" height="14" rx="7" fill="url(#accentGrad)"/>
+  </g>
+</svg>

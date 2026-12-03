@@ -18,7 +18,7 @@ class Command(BaseCommand):
         admin_user, admin_created = User.objects.get_or_create(
             username="admin",
             defaults={
-                "email": "admin@heroschool.kr",
+                "email": "admin@school.kr",
                 "is_staff": True,
                 "is_superuser": True,
             },
@@ -32,7 +32,7 @@ class Command(BaseCommand):
 
         courses_data = [
             {
-                "title": "히어로스쿨 실전 백엔드 & 서비스 운영 부트캠프",
+                "title": "실전 백엔드 & 서비스 운영 부트캠프",
                 "subtitle": "Django, PostgreSQL, Docker 기반 프로덕션 백엔드 아키텍처와 운영 자동화 완성",
                 "description": (
                     "실무에서 바로 쓰이는 Python/Django REST Framework API 설계부터 "
@@ -138,7 +138,7 @@ class Command(BaseCommand):
             action_msg = "생성" if created else "유지"
             self.stdout.write(f"교육 과정 [{course.title}] {action_msg}")
 
-        backend_course = courses["히어로스쿨 실전 백엔드 & 서비스 운영 부트캠프"]
+        backend_course = courses["실전 백엔드 & 서비스 운영 부트캠프"]
         ai_course = courses["AI 에이전트 기반 풀스택 웹 개발 과정"]
 
         sample_applications = [

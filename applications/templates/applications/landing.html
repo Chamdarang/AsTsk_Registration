@@ -1,0 +1,881 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>교육 신청 센터</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js" defer></script>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
+
+  <!-- 상단 네비게이션 바 -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-2.5 font-extrabold text-lg sm:text-xl text-slate-900 tracking-tight">
+        <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-black text-xs shadow-sm">EDU</span>
+        <span>교육 신청 센터</span>
+      </a>
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          id="open-lookup-modal-btn"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition"
+        >
+          <span>내 신청 조회</span>
+        </button>
+        <a
+          href="/manage/"
+          class="inline-flex items-center px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition"
+        >
+          관리자
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1">
+    <!-- Section 1: 히어로 섹션 -->
+    <section class="bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 text-white">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+        <!-- 복수 과정 전환 탭 -->
+        <div id="course-tabs" class="mb-8 flex flex-wrap gap-2.5"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div class="lg:col-span-6 space-y-5">
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/20 text-blue-200 border border-blue-400/30">
+              실전 집중 부트캠프 모집중
+            </span>
+            <h1 id="hero-title" class="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight tracking-tight">
+              교육 과정을 불러오는 중입니다
+            </h1>
+            <p id="hero-subtitle" class="text-base sm:text-lg text-blue-100/90 leading-relaxed">
+              실무 중심 커리큘럼으로 빠르게 성장하세요.
+            </p>
+            <div class="pt-2 flex flex-wrap items-center gap-3">
+              <a
+                href="#apply-section"
+                id="hero-apply-btn"
+                class="inline-flex items-center justify-center px-6 py-3.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-bold text-base shadow-lg shadow-blue-900/40 transition"
+              >
+                지금 교육 신청하기
+              </a>
+              <a
+                href="#curriculum-section"
+                class="inline-flex items-center justify-center px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/20 transition"
+              >
+                커리큘럼 보기
+              </a>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6">
+            <div class="relative rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/15 bg-slate-800 aspect-[16/10]">
+              <img
+                id="hero-image"
+                src="{% static 'images/default-course.svg' %}"
+                alt="교육 과정 대표 이미지"
+                class="w-full h-full object-cover"
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: 교육 상세 소개 & 커리큘럼 -->
+    <section id="curriculum-section" class="py-14 sm:py-16 bg-white border-b border-slate-200">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-10">
+          <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Course Overview</span>
+          <h2 class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">교육 상세 소개 &amp; 커리큘럼</h2>
+          <p id="course-description" class="mt-4 text-slate-600 leading-relaxed text-base sm:text-lg"></p>
+        </div>
+
+        <div id="curriculum-grid" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+      </div>
+    </section>
+
+    <!-- Section 3: 교육 신청 폼 -->
+    <section id="apply-section" class="py-14 sm:py-20 bg-slate-50">
+      <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-10">
+          <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Apply Now</span>
+          <h2 class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">교육 과정 온라인 신청</h2>
+          <p class="mt-2 text-slate-600 text-sm sm:text-base">
+            아래 정보를 입력해 주시면 접수번호가 즉시 발급되며, 희망하시는 날짜에 안내 연락을 드립니다.
+          </p>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 lg:p-10">
+          <!-- 전역 알림 배너 (429/403/500/네트워크 오류 등) -->
+          <div
+            id="global-alert"
+            role="alert"
+            class="hidden mb-6 p-4 rounded-xl border text-sm font-medium bg-red-50 border-red-200 text-red-700"
+          ></div>
+
+          <!-- 신청 폼 -->
+          <form id="application-form" novalidate class="space-y-6">
+            <div>
+              <label for="course" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                교육 과정 선택 <span class="text-red-500">*</span>
+              </label>
+              <select
+                id="course"
+                name="course"
+                required
+                class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm sm:text-base text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition"
+              >
+                {% for course in courses %}
+                  <option value="{{ course.id }}">{{ course.title }}</option>
+                {% endfor %}
+              </select>
+              <p data-error-for="course" class="hidden mt-1.5 text-xs font-medium text-red-600"></p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label for="applicant_name" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                  이름 <span class="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="applicant_name"
+                  name="applicant_name"
+                  required
+                  maxlength="50"
+                  placeholder="홍길동"
+                  class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm sm:text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition"
+                >
+                <p data-error-for="applicant_name" class="hidden mt-1.5 text-xs font-medium text-red-600"></p>
+              </div>
+
+              <div>
+                <label for="email" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                  이메일 <span class="text-red-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  id="email"
+                  name="email"
+                  required
+                  placeholder="example@email.com"
+                  class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm sm:text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition"
+                >
+                <p data-error-for="email" class="hidden mt-1.5 text-xs font-medium text-red-600"></p>
+              </div>
+            </div>
+
+            <div>
+              <label for="address" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                기본 주소 <span class="text-red-500">*</span>
+              </label>
+              <div class="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  id="address"
+                  name="address"
+                  required
+                  readonly
+                  maxlength="200"
+                  placeholder="클릭하거나 주소 검색 버튼을 눌러 주소를 선택해 주세요"
+                  class="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm sm:text-base cursor-pointer focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition"
+                >
+                <button
+                  type="button"
+                  id="address-search-btn"
+                  class="shrink-0 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold transition"
+                >
+                  주소 검색
+                </button>
+              </div>
+              <p id="address-search-notice" class="hidden mt-1.5 text-xs font-medium text-amber-700"></p>
+              <p data-error-for="address" class="hidden mt-1.5 text-xs font-medium text-red-600"></p>
+            </div>
+
+            <div>
+              <label for="address_detail" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                상세 주소 <span class="text-slate-400 font-normal">(선택 입력)</span>
+              </label>
+              <input
+                type="text"
+                id="address_detail"
+                name="address_detail"
+                maxlength="100"
+                placeholder="동/호수 등 상세 주소를 입력해 주세요"
+                class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm sm:text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition"
+              >
+            </div>
+
+            <div>
+              <label for="preferred_contact_date" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                연락 가능 날짜 <span class="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                id="preferred_contact_date"
+                name="preferred_contact_date"
+                min="{{ today }}"
+                value="{{ today }}"
+                required
+                class="w-full sm:w-64 rounded-xl border border-slate-300 px-4 py-3 text-sm sm:text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none transition"
+              >
+              <p data-error-for="preferred_contact_date" class="hidden mt-1.5 text-xs font-medium text-red-600"></p>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  id="privacy_consent"
+                  name="privacy_consent"
+                  class="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                >
+                <span class="text-sm text-slate-700 leading-relaxed">
+                  <strong class="font-semibold text-slate-900">[필수] 개인정보 수집·이용에 동의합니다.</strong><br>
+                  <span class="text-xs text-slate-500">수집 항목: 이름, 이메일, 주소, 연락 가능 날짜 / 이용 목적: 교육 신청 접수 및 상담 안내</span>
+                </span>
+              </label>
+              <p data-error-for="privacy_consent" class="hidden mt-2 text-xs font-medium text-red-600"></p>
+            </div>
+
+            <p data-error-for="non_field_errors" class="hidden text-sm font-medium text-red-600"></p>
+
+            <button
+              type="submit"
+              id="submit-btn"
+              class="w-full py-3.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-bold text-base shadow-sm transition"
+            >
+              교육 신청 접수하기
+            </button>
+          </form>
+
+          <!-- 신청 완료 요약 카드 -->
+          <div id="application-success-card" class="hidden text-center space-y-6 py-4">
+            <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 mx-auto">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+              </svg>
+            </div>
+
+            <div>
+              <h3 class="text-2xl font-extrabold text-slate-900">교육 신청이 정상 접수되었습니다!</h3>
+              <p class="mt-2 text-sm text-slate-600">
+                아래 접수번호를 보관해 두시면 상단 [내 신청 조회]에서 진행 상태를 확인하실 수 있습니다.
+              </p>
+            </div>
+
+            <div class="rounded-2xl bg-blue-50 border border-blue-200 p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div class="text-left">
+                <span class="block text-xs font-semibold text-blue-700">발급 접수번호</span>
+                <span id="success-receipt-number" class="text-xl sm:text-2xl font-black tracking-wide text-blue-900"></span>
+              </div>
+              <button
+                type="button"
+                id="copy-receipt-btn"
+                class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition"
+              >
+                접수번호 복사
+              </button>
+            </div>
+
+            <dl class="rounded-xl border border-slate-200 divide-y divide-slate-200 text-sm text-left">
+              <div class="px-4 py-3 flex justify-between gap-4">
+                <dt class="text-slate-500 font-medium">신청 과정</dt>
+                <dd id="success-course-title" class="text-slate-900 font-semibold text-right"></dd>
+              </div>
+              <div class="px-4 py-3 flex justify-between gap-4">
+                <dt class="text-slate-500 font-medium">신청자명</dt>
+                <dd id="success-applicant-name" class="text-slate-900 font-semibold text-right"></dd>
+              </div>
+              <div class="px-4 py-3 flex justify-between gap-4">
+                <dt class="text-slate-500 font-medium">희망 연락 가능 날짜</dt>
+                <dd id="success-contact-date" class="text-slate-900 font-semibold text-right"></dd>
+              </div>
+            </dl>
+
+            <div class="pt-2">
+              <button
+                type="button"
+                id="reset-form-btn"
+                class="px-6 py-3 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-sm transition"
+              >
+                추가 신청하기
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+    &copy; 교육 신청 센터. All rights reserved.
+  </footer>
+
+  <!-- 내 신청 조회 모달 -->
+  <div
+    id="lookup-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lookup-modal-title"
+  >
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="lookup-modal-title" class="text-lg font-extrabold text-slate-900">내 신청 조회</h3>
+        <button
+          type="button"
+          id="close-lookup-modal-btn"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+          aria-label="모달 닫기"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <form id="lookup-form" novalidate class="space-y-4">
+          <div>
+            <label for="lookup_receipt_number" class="block text-sm font-semibold text-slate-700 mb-1">
+              접수번호
+            </label>
+            <input
+              type="text"
+              id="lookup_receipt_number"
+              name="receipt_number"
+              required
+              placeholder="예: APP-20261203-AB12"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+            >
+          </div>
+          <div>
+            <label for="lookup_email" class="block text-sm font-semibold text-slate-700 mb-1">
+              신청 이메일
+            </label>
+            <input
+              type="email"
+              id="lookup_email"
+              name="email"
+              required
+              placeholder="example@email.com"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
+            >
+          </div>
+          <button
+            type="submit"
+            id="lookup-submit-btn"
+            class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold text-sm transition"
+          >
+            신청 내역 조회하기
+          </button>
+        </form>
+
+        <div id="lookup-error" class="hidden p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"></div>
+        <div id="lookup-result" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3 text-sm"></div>
+      </div>
+    </div>
+  </div>
+
+  {{ courses_data|json_script:"courses-data" }}
+
+  <script>
+    (function () {
+      const DEFAULT_THUMBNAIL = "{% static 'images/default-course.svg' %}";
+      const TODAY_ISO = "{{ today }}";
+
+      function escapeHtml(value) {
+        if (value === null || value === undefined) return "";
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function getCookie(name) {
+        const cookieStr = document.cookie || "";
+        const pairs = cookieStr.split(";");
+        for (let i = 0; i < pairs.length; i++) {
+          const item = pairs[i].trim();
+          if (item.startsWith(name + "=")) {
+            return decodeURIComponent(item.slice(name.length + 1));
+          }
+        }
+        return "";
+      }
+
+      const coursesEl = document.getElementById("courses-data");
+      const courses = coursesEl ? JSON.parse(coursesEl.textContent) : [];
+      let selectedCourseId = courses.length > 0 ? courses[0].id : null;
+
+      const courseTabsEl = document.getElementById("course-tabs");
+      const heroTitleEl = document.getElementById("hero-title");
+      const heroSubtitleEl = document.getElementById("hero-subtitle");
+      const heroImageEl = document.getElementById("hero-image");
+      const courseDescEl = document.getElementById("course-description");
+      const curriculumGridEl = document.getElementById("curriculum-grid");
+      const courseSelectEl = document.getElementById("course");
+
+      function renderCourseTabs() {
+        if (courses.length <= 1) {
+          courseTabsEl.innerHTML = "";
+          courseTabsEl.classList.add("hidden");
+          return;
+        }
+        courseTabsEl.classList.remove("hidden");
+        courseTabsEl.innerHTML = courses
+          .map(function (course) {
+            const isActive = course.id === selectedCourseId;
+            const activeClass = isActive
+              ? "bg-white text-slate-900 shadow-md"
+              : "bg-white/10 text-blue-100 hover:bg-white/20 border border-white/15";
+            return (
+              '<button type="button" data-course-tab="' +
+              escapeHtml(course.id) +
+              '" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition ' +
+              activeClass +
+              '">' +
+              escapeHtml(course.title) +
+              "</button>"
+            );
+          })
+          .join("");
+
+        courseTabsEl.querySelectorAll("[data-course-tab]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const id = Number(btn.getAttribute("data-course-tab"));
+            selectCourse(id);
+          });
+        });
+      }
+
+      function renderSelectedCourse(course) {
+        if (!course) {
+          heroTitleEl.textContent = "현재 모집 중인 교육 과정이 없습니다";
+          heroSubtitleEl.textContent = "새로운 교육 과정이 곧 오픈될 예정입니다.";
+          heroImageEl.src = DEFAULT_THUMBNAIL;
+          courseDescEl.textContent = "";
+          curriculumGridEl.innerHTML = "";
+          return;
+        }
+
+        heroTitleEl.textContent = course.title;
+        heroSubtitleEl.textContent = course.subtitle;
+        heroImageEl.onerror = function () {
+          heroImageEl.onerror = null;
+          heroImageEl.src = DEFAULT_THUMBNAIL;
+        };
+        heroImageEl.src = course.thumbnail_url ? course.thumbnail_url : DEFAULT_THUMBNAIL;
+        heroImageEl.alt = course.title;
+        courseDescEl.textContent = course.description;
+
+        const curriculum = Array.isArray(course.curriculum) ? course.curriculum : [];
+        if (curriculum.length === 0) {
+          curriculumGridEl.innerHTML =
+            '<p class="text-sm text-slate-500">상세 커리큘럼 정보가 준비 중입니다.</p>';
+        } else {
+          curriculumGridEl.innerHTML = curriculum
+            .map(function (item) {
+              const topics = Array.isArray(item.topics) ? item.topics : [];
+              const topicsHtml = topics
+                .map(function (topic) {
+                  return (
+                    '<li class="flex items-start gap-2 text-sm text-slate-600">' +
+                    '<span class="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>' +
+                    "<span>" +
+                    escapeHtml(topic) +
+                    "</span></li>"
+                  );
+                })
+                .join("");
+
+              return (
+                '<article class="rounded-2xl border border-slate-200 bg-slate-50/70 p-6 hover:border-blue-300 hover:bg-white transition shadow-2xs">' +
+                '<div class="flex items-center gap-2.5 mb-3">' +
+                '<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-100 text-blue-700 text-xs font-bold">' +
+                escapeHtml(item.week) +
+                "</span>" +
+                '<h3 class="text-base sm:text-lg font-bold text-slate-900">' +
+                escapeHtml(item.title) +
+                "</h3>" +
+                "</div>" +
+                '<ul class="space-y-2">' +
+                topicsHtml +
+                "</ul>" +
+                "</article>"
+              );
+            })
+            .join("");
+        }
+      }
+
+      function selectCourse(courseId) {
+        const target = courses.find(function (c) {
+          return c.id === courseId;
+        });
+        if (!target) return;
+        selectedCourseId = target.id;
+        renderCourseTabs();
+        renderSelectedCourse(target);
+        if (courseSelectEl) {
+          courseSelectEl.value = String(target.id);
+        }
+      }
+
+      if (courseSelectEl) {
+        courseSelectEl.addEventListener("change", function () {
+          const id = Number(courseSelectEl.value);
+          if (id) selectCourse(id);
+        });
+      }
+
+      if (courses.length > 0) {
+        selectCourse(courses[0].id);
+      } else {
+        renderSelectedCourse(null);
+      }
+
+      // Kakao/Daum 우편번호 검색 연동
+      const addressSearchBtn = document.getElementById("address-search-btn");
+      const addressInput = document.getElementById("address");
+      const addressDetailInput = document.getElementById("address_detail");
+      const addressSearchNotice = document.getElementById("address-search-notice");
+
+      function openAddressSearch() {
+        addressSearchNotice.classList.add("hidden");
+        addressSearchNotice.textContent = "";
+
+        const PostcodeCtor =
+          (typeof daum !== "undefined" && daum.Postcode) ||
+          (typeof kakao !== "undefined" && kakao.Postcode);
+
+        if (!PostcodeCtor) {
+          addressInput.readOnly = false;
+          addressInput.removeAttribute("readonly");
+          addressInput.classList.remove("cursor-pointer", "bg-slate-50");
+          addressInput.placeholder = "주소를 직접 입력해 주세요";
+          addressSearchNotice.textContent =
+            "주소 검색 서비스를 불러올 수 없어 직접 입력 모드로 전환되었습니다.";
+          addressSearchNotice.classList.remove("hidden");
+          addressInput.focus();
+          return;
+        }
+
+        new PostcodeCtor({
+          oncomplete: function (data) {
+            const selectedAddr = data.roadAddress || data.jibunAddress || "";
+            addressInput.value = selectedAddr;
+            addressDetailInput.focus();
+          },
+        }).open();
+      }
+
+      if (addressSearchBtn) {
+        addressSearchBtn.addEventListener("click", openAddressSearch);
+      }
+
+      if (addressInput) {
+        addressInput.addEventListener("click", function () {
+          if (addressInput.readOnly) {
+            openAddressSearch();
+          }
+        });
+      }
+
+      // 신청 폼 제출 처리
+      const appForm = document.getElementById("application-form");
+      const submitBtn = document.getElementById("submit-btn");
+      const globalAlert = document.getElementById("global-alert");
+      const successCard = document.getElementById("application-success-card");
+      const successReceiptEl = document.getElementById("success-receipt-number");
+      const successCourseEl = document.getElementById("success-course-title");
+      const successNameEl = document.getElementById("success-applicant-name");
+      const successDateEl = document.getElementById("success-contact-date");
+      const copyReceiptBtn = document.getElementById("copy-receipt-btn");
+      const resetFormBtn = document.getElementById("reset-form-btn");
+
+      function clearFormErrors() {
+        globalAlert.classList.add("hidden");
+        globalAlert.textContent = "";
+        appForm.querySelectorAll("[data-error-for]").forEach(function (el) {
+          el.textContent = "";
+          el.classList.add("hidden");
+        });
+      }
+
+      function setFieldError(fieldName, messages) {
+        const el = appForm.querySelector('[data-error-for="' + fieldName + '"]');
+        const text = Array.isArray(messages) ? messages.join(" ") : String(messages);
+        if (el) {
+          el.textContent = text;
+          el.classList.remove("hidden");
+        } else {
+          showGlobalAlert(text);
+        }
+      }
+
+      function showGlobalAlert(message) {
+        globalAlert.textContent = message;
+        globalAlert.classList.remove("hidden");
+      }
+
+      if (appForm) {
+        appForm.addEventListener("submit", async function (event) {
+          event.preventDefault();
+          clearFormErrors();
+
+          const privacyChecked = document.getElementById("privacy_consent").checked;
+          if (!privacyChecked) {
+            setFieldError("privacy_consent", "개인정보 수집·이용 동의에 체크해 주세요.");
+            return;
+          }
+
+          const baseAddress = addressInput.value.trim();
+          const detailAddress = addressDetailInput.value.trim();
+          const combinedAddress = [baseAddress, detailAddress].filter(Boolean).join(" ").trim();
+
+          const payload = {
+            course: Number(courseSelectEl.value),
+            applicant_name: document.getElementById("applicant_name").value.trim(),
+            email: document.getElementById("email").value.trim(),
+            address: combinedAddress,
+            preferred_contact_date: document.getElementById("preferred_contact_date").value,
+          };
+
+          const originalBtnText = submitBtn.textContent;
+          submitBtn.disabled = true;
+          submitBtn.textContent = "신청 접수 중...";
+
+          try {
+            const response = await fetch("/api/v1/applications/", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCookie("csrftoken"),
+              },
+              body: JSON.stringify(payload),
+            });
+
+            let data = {};
+            try {
+              data = await response.json();
+            } catch (parseErr) {
+              data = {};
+            }
+
+            if (response.status === 201) {
+              successReceiptEl.textContent = data.receipt_number || "";
+              const matchedCourse = courses.find(function (c) {
+                return c.id === Number(data.course);
+              });
+              successCourseEl.textContent =
+                data.course_title || (matchedCourse ? matchedCourse.title : "");
+              successNameEl.textContent = data.applicant_name || payload.applicant_name;
+              successDateEl.textContent =
+                data.preferred_contact_date || payload.preferred_contact_date;
+
+              appForm.classList.add("hidden");
+              successCard.classList.remove("hidden");
+            } else if (response.status === 400) {
+              let hasFieldError = false;
+              Object.keys(data).forEach(function (key) {
+                if (key === "detail") {
+                  setFieldError("non_field_errors", data[key]);
+                  hasFieldError = true;
+                } else {
+                  setFieldError(key, data[key]);
+                  hasFieldError = true;
+                }
+              });
+              if (!hasFieldError) {
+                showGlobalAlert("입력값을 다시 확인해 주세요.");
+              }
+            } else if (response.status === 429) {
+              showGlobalAlert("요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
+            } else if (response.status === 403) {
+              showGlobalAlert("보안 토큰이 만료되었거나 권한이 없습니다. 페이지를 새로고침 후 다시 시도해 주세요.");
+            } else {
+              showGlobalAlert("서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+            }
+          } catch (networkErr) {
+            showGlobalAlert("네트워크 연결을 확인한 뒤 다시 시도해 주세요.");
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalBtnText;
+          }
+        });
+      }
+
+      if (copyReceiptBtn) {
+        copyReceiptBtn.addEventListener("click", async function () {
+          const receipt = successReceiptEl.textContent.trim();
+          if (!receipt) return;
+          try {
+            await navigator.clipboard.writeText(receipt);
+            copyReceiptBtn.textContent = "복사 완료!";
+            setTimeout(function () {
+              copyReceiptBtn.textContent = "접수번호 복사";
+            }, 1800);
+          } catch (err) {
+            copyReceiptBtn.textContent = "복사 실패";
+          }
+        });
+      }
+
+      if (resetFormBtn) {
+        resetFormBtn.addEventListener("click", function () {
+          appForm.reset();
+          if (selectedCourseId) {
+            courseSelectEl.value = String(selectedCourseId);
+          }
+          document.getElementById("preferred_contact_date").value = TODAY_ISO;
+          clearFormErrors();
+          successCard.classList.add("hidden");
+          appForm.classList.remove("hidden");
+        });
+      }
+
+      // 내 신청 조회 모달
+      const lookupModal = document.getElementById("lookup-modal");
+      const openLookupBtn = document.getElementById("open-lookup-modal-btn");
+      const closeLookupBtn = document.getElementById("close-lookup-modal-btn");
+      const lookupForm = document.getElementById("lookup-form");
+      const lookupSubmitBtn = document.getElementById("lookup-submit-btn");
+      const lookupErrorEl = document.getElementById("lookup-error");
+      const lookupResultEl = document.getElementById("lookup-result");
+
+      function openLookupModal() {
+        lookupModal.classList.remove("hidden");
+        lookupErrorEl.classList.add("hidden");
+        lookupResultEl.classList.add("hidden");
+        document.getElementById("lookup_receipt_number").focus();
+      }
+
+      function closeLookupModal() {
+        lookupModal.classList.add("hidden");
+      }
+
+      if (openLookupBtn) openLookupBtn.addEventListener("click", openLookupModal);
+      if (closeLookupBtn) closeLookupBtn.addEventListener("click", closeLookupModal);
+      if (lookupModal) {
+        lookupModal.addEventListener("click", function (e) {
+          if (e.target === lookupModal) closeLookupModal();
+        });
+      }
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && !lookupModal.classList.contains("hidden")) {
+          closeLookupModal();
+        }
+      });
+
+      function getStatusBadgeClass(statusCode) {
+        switch (statusCode) {
+          case "RECEIVED":
+            return "bg-blue-100 text-blue-800";
+          case "IN_REVIEW":
+            return "bg-amber-100 text-amber-800";
+          case "COMPLETED":
+            return "bg-emerald-100 text-emerald-800";
+          case "CANCELED":
+            return "bg-slate-200 text-slate-700";
+          default:
+            return "bg-slate-100 text-slate-800";
+        }
+      }
+
+      if (lookupForm) {
+        lookupForm.addEventListener("submit", async function (event) {
+          event.preventDefault();
+          lookupErrorEl.classList.add("hidden");
+          lookupErrorEl.textContent = "";
+          lookupResultEl.classList.add("hidden");
+          lookupResultEl.innerHTML = "";
+
+          const receiptNumber = document.getElementById("lookup_receipt_number").value.trim();
+          const email = document.getElementById("lookup_email").value.trim();
+
+          if (!receiptNumber || !email) {
+            lookupErrorEl.textContent = "접수번호와 이메일을 모두 입력해 주세요.";
+            lookupErrorEl.classList.remove("hidden");
+            return;
+          }
+
+          lookupSubmitBtn.disabled = true;
+          lookupSubmitBtn.textContent = "조회 중...";
+
+          try {
+            const response = await fetch("/api/v1/applications/lookup/", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCookie("csrftoken"),
+              },
+              body: JSON.stringify({
+                receipt_number: receiptNumber,
+                email: email,
+              }),
+            });
+
+            let data = {};
+            try {
+              data = await response.json();
+            } catch (parseErr) {
+              data = {};
+            }
+
+            if (response.status === 200) {
+              const badgeClass = getStatusBadgeClass(data.status);
+              lookupResultEl.innerHTML =
+                '<div class="flex items-center justify-between pb-2.5 border-b border-slate-200">' +
+                '<span class="font-bold text-slate-900">' +
+                escapeHtml(data.receipt_number) +
+                "</span>" +
+                '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ' +
+                badgeClass +
+                '">' +
+                escapeHtml(data.status_display) +
+                "</span>" +
+                "</div>" +
+                '<dl class="space-y-2 text-xs sm:text-sm">' +
+                '<div class="flex justify-between gap-3"><dt class="text-slate-500">교육 과정</dt><dd class="font-semibold text-slate-900 text-right">' +
+                escapeHtml(data.course_title) +
+                "</dd></div>" +
+                '<div class="flex justify-between gap-3"><dt class="text-slate-500">신청자명</dt><dd class="font-semibold text-slate-900 text-right">' +
+                escapeHtml(data.applicant_name) +
+                "</dd></div>" +
+                '<div class="flex justify-between gap-3"><dt class="text-slate-500">희망 연락일</dt><dd class="font-semibold text-slate-900 text-right">' +
+                escapeHtml(data.preferred_contact_date) +
+                "</dd></div>" +
+                "</dl>";
+              lookupResultEl.classList.remove("hidden");
+            } else if (response.status === 404) {
+              lookupErrorEl.textContent =
+                data.detail || "일치하는 신청 내역을 찾을 수 없습니다.";
+              lookupErrorEl.classList.remove("hidden");
+            } else if (response.status === 429) {
+              lookupErrorEl.textContent = "조회 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+              lookupErrorEl.classList.remove("hidden");
+            } else {
+              lookupErrorEl.textContent =
+                data.detail || "조회 중 오류가 발생했습니다. 입력값을 확인해 주세요.";
+              lookupErrorEl.classList.remove("hidden");
+            }
+          } catch (networkErr) {
+            lookupErrorEl.textContent = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
+            lookupErrorEl.classList.remove("hidden");
+          } finally {
+            lookupSubmitBtn.disabled = false;
+            lookupSubmitBtn.textContent = "신청 내역 조회하기";
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

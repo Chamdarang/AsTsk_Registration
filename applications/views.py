@@ -1,7 +1,11 @@
 import logging
 
+from django.contrib.admin.views.decorators import staff_member_required
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
+from django.shortcuts import render
+from django.utils import timezone
+from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -22,6 +26,40 @@ from .serializers import (
 )
 
 logger = logging.getLogger("applications")
+
+
+@ensure_csrf_cookie
+def landing_view(request):
+    courses = Course.objects.filter(is_active=True).order_by("id")
+    courses_data = [
+        {
+            "id": course.id,
+            "title": course.title,
+            "subtitle": course.subtitle,
+            "description": course.description,
+            "curriculum": course.curriculum or [],
+            "thumbnail_url": course.thumbnail_url,
+        }
+        for course in courses
+    ]
+    context = {
+        "courses": courses,
+        "courses_data": courses_data,
+        "today": timezone.localdate().isoformat(),
+    }
+    return render(request, "applications/landing.html", context)
+
+
+@staff_member_required(login_url="/admin/login/")
+@ensure_csrf_cookie
+def manage_view(request):
+    context = {
+        "total_count": Application.objects.count(),
+        "received_count": Application.objects.filter(status=Application.STATUS_RECEIVED).count(),
+        "in_review_count": Application.objects.filter(status=Application.STATUS_IN_REVIEW).count(),
+        "completed_count": Application.objects.filter(status=Application.STATUS_COMPLETED).count(),
+    }
+    return render(request, "applications/manage.html", context)
 
 
 class HealthCheckView(APIView):

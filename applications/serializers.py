@@ -76,6 +76,45 @@ class ApplicationCreateSerializer(serializers.ModelSerializer):
             "status_display",
             "created_at",
         ]
+        validators = []
+        extra_kwargs = {
+            "course": {
+                "error_messages": {
+                    "required": "교육 과정을 선택해 주세요.",
+                    "null": "교육 과정을 선택해 주세요.",
+                    "does_not_exist": "존재하지 않는 교육 과정입니다.",
+                    "incorrect_type": "올바른 교육 과정을 선택해 주세요.",
+                }
+            },
+            "applicant_name": {
+                "error_messages": {
+                    "required": "이름을 입력해 주세요.",
+                    "blank": "이름을 입력해 주세요.",
+                    "max_length": "이름은 50자 이하로 입력해 주세요.",
+                }
+            },
+            "email": {
+                "error_messages": {
+                    "required": "이메일을 입력해 주세요.",
+                    "blank": "이메일을 입력해 주세요.",
+                    "invalid": "올바른 이메일 형식을 입력해 주세요.",
+                }
+            },
+            "address": {
+                "error_messages": {
+                    "required": "주소를 입력해 주세요.",
+                    "blank": "주소를 입력해 주세요.",
+                    "max_length": "주소는 255자 이하로 입력해 주세요.",
+                }
+            },
+            "preferred_contact_date": {
+                "error_messages": {
+                    "required": "연락 가능 날짜를 선택해 주세요.",
+                    "null": "연락 가능 날짜를 선택해 주세요.",
+                    "invalid": "올바른 날짜 형식으로 선택해 주세요.",
+                }
+            },
+        }
 
     def validate_email(self, value: str) -> str:
         return value.strip().lower()
